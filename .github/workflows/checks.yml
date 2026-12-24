@@ -84,9 +84,9 @@ jobs:
         run: just test schema
       - uses: Swatinem/rust-cache@v2
       - name: Pre-commit checks
-        run: just test
+        run: nix develop -c just test
       - name: HTTPS
-        run: just test https
+        run: nix develop -c just test https
       - name: Install k6
         working-directory: ${{ runner.temp }}
         run: |
@@ -95,12 +95,12 @@ jobs:
           tar -xzf k6.tar.gz
           echo "$RUNNER_TEMP/k6-v1.3.0-linux-amd64" >> "$GITHUB_PATH"
       - name: Load and storage
-        run: just test load
+        run: nix develop -c just test load
       - uses: taiki-e/install-action@cargo-mutants
         if: always() && !cancelled()
       - name: Mutation testing
         if: always() && !cancelled()
-        run: just test mutants
+        run: nix develop -c just test mutants
       - uses: actions/upload-artifact@v4
         if: always()
         with:

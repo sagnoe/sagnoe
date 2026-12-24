@@ -3,7 +3,7 @@
 { self, lib, pkgs, ... }:
 let
   duckdb = "${self.packages.x86_64-linux.duckdb}/bin/duckdb";
-  fixtures = ../../e2e/fixtures;
+  fixtures = "/tmp/shared";
 in {
   imports = [ self.nixosModules.default ];
   networking.hostName = "halt9000-test";

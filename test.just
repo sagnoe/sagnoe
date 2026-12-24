@@ -39,7 +39,10 @@ schema:
         "$out/bin/duckpack" apply --db "$tmp/schema.duckdb" --auto-approve
     done
 
-_build:
+_tls:
+    bash e2e/tls.sh
+
+_build: _tls
     cargo build --locked {{features}}
 
 # Check HTTPS delivery against a disposable collector.
@@ -82,7 +85,7 @@ kubernetes:
 
 # Run the same browser scenarios against either installation, with disposable data.
 [positional-arguments]
-runtime target:
+runtime target: _tls
     #!/bin/sh
     set -eu
     # Keep the tools and VM available across Nix garbage collection until cleanup finishes.

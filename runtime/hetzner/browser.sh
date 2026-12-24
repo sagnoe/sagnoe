@@ -6,6 +6,7 @@ work=$(dirname "$db")
 export SHARED_DIR="$work/exchange" NIX_DISK_IMAGE="$work/test.qcow2"
 export QEMU_NET_OPTS="hostfwd=tcp:127.0.0.1:$port-:443"
 mkdir "$SHARED_DIR"
+cp fixtures/cert.pem fixtures/key.pem "$SHARED_DIR/"
 printf 'SITE_ORIGIN=%s\n' "$site" >"$SHARED_DIR/site.env"
 "${HALT9000_TEST_VM:?}" </dev/null >"$work/boot.log" 2>&1 &
 vm=$!

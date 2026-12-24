@@ -11,3 +11,4 @@ result
 
 /dashboard/node_modules/
 /infra/operator.pub
+/e2e/fixtures/spki.txt
