@@ -1,0 +1,4 @@
+# Clippy counts the function body as level one. Allow five nested blocks.
+excessive-nesting-threshold = 6
+cognitive-complexity-threshold = 25
+too-many-arguments-threshold = 8

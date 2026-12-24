@@ -1,0 +1,5 @@
+# Import inside the HTTPS site block.
+header {
+	Reporting-Endpoints `halt9000="https://{$HALT_COLLECTOR:reports.example.org}/shop/reports"`
+	Content-Security-Policy-Report-Only "script-src 'self'; report-to halt9000"
+}

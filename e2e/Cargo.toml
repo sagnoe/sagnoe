@@ -1,0 +1,20 @@
+[package]
+name = "halt9000-e2e"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+duckdb = "1.20001" # DuckDB engine 2.0.1
+tokio = { version = "1", features = ["full"] }
+
+[dev-dependencies]
+axum = "0.8"
+axum-server = { version = "0.8", features = ["tls-rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde_json = "1"
+tempfile = "3"
+thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "rustls"] }
+
+[features]
+embedded = ["duckdb/bundled"]

@@ -1,0 +1,11 @@
+{
+	admin off
+	auto_https off
+}
+
+# Run from the repository root. Only the disposable test profile trusts this key.
+https://{$HALT_SITE} {
+	bind 127.0.0.1
+	tls e2e/fixtures/cert.pem e2e/fixtures/key.pem
+	import {$EXAMPLE}
+}

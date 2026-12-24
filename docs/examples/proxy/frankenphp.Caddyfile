@@ -1,0 +1,6 @@
+# Import inside the HTTPS site block. Keep the adjacent Caddyfile.
+import Caddyfile
+handle {
+	root * {$PUBLIC_ROOT:/app/public}
+	php_server
+}

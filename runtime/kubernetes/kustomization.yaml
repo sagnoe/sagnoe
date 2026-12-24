@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: halt9000
+resources:
+  - collector.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/name: halt9000
+    includeTemplates: true
+images:
+  - name: halt9000
+    newName: localhost/halt9000
+    newTag: local
+configMapGenerator:
+  - name: project
+    literals:
+      - PROJECT_ID=demo
+      - SITE_ORIGIN=https://example.org

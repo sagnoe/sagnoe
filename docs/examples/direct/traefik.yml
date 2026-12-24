@@ -1,0 +1,20 @@
+# Traefik v3 file provider. Replace the shop service with your app.
+http:
+  routers:
+    shop:
+      entryPoints: [websecure]
+      rule: Host(`shop.example.org`)
+      tls: {}
+      middlewares: [reporting]
+      service: shop
+  middlewares:
+    reporting:
+      headers:
+        customResponseHeaders:
+          Reporting-Endpoints: 'halt9000="https://reports.example.org/shop/reports"'
+          Content-Security-Policy-Report-Only: "script-src 'self'; report-to halt9000"
+  services:
+    shop:
+      loadBalancer:
+        servers:
+          - url: http://shop:8080

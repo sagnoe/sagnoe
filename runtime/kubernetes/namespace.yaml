@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: halt9000
+  labels:
+    app.kubernetes.io/name: halt9000
+    pod-security.kubernetes.io/enforce: restricted

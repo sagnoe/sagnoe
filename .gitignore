@@ -1,0 +1,13 @@
+/target/
+/mutants.out*/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp/
+*.pem
+/e2e/target/
+result
+.direnv/
+/measurements.json
+
+/dashboard/node_modules/
+/infra/operator.pub

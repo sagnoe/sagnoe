@@ -1,0 +1,6 @@
+[project]
+name = "halt9000"
+version = "0.1.0"
+
+[target]
+default_db = "collector.duckdb"

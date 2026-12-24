@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="244" viewBox="0 0 360 244" fill="none">
+  <title>Three server units with green status lights</title>
+  <defs>
+    <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="1" fill="#8796a7" opacity=".55"/></pattern>
+    <radialGradient id="fade"><stop offset=".6" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="edge"><ellipse cx="180" cy="122" rx="180" ry="122" fill="url(#fade)"/></mask>
+    <linearGradient id="steel" x2="1" y2=".5"><stop stop-color="#fff"/><stop offset="1" stop-color="#dae2eb"/></linearGradient>
+    <g id="unit" stroke="#202735" stroke-width="2.4" stroke-linejoin="round">
+      <path d="M77 72v26q0 4 5 6l98 44 98-44q5-2 5-6V72" fill="#9daaba"/>
+      <path d="M77 72v25q0 5 5 7l98 44v-34Z" fill="#273140"/>
+      <path d="m82 66 91-41q7-3 14 0l91 41q10 5 0 10l-91 41q-7 3-14 0L82 76q-10-5 0-10Z" fill="url(#steel)"/>
+      <path d="m85 79 87 39q6 3 12 1" stroke="#fff" stroke-width="1"/>
+      <g transform="matrix(1 .45 0 1 89 92)" stroke="none" fill="#c3f868">
+        <circle r="3"/><circle cx="10" r="3"/><rect x="28" y="-3" width="46" height="6" rx="3" fill="#131927"/>
+        <rect x="31" y="-1.6" width="23" height="3.2" rx="1.5"/>
+      </g>
+      <path d="M205 118v9m6-12v9m6-12v9m6-12v9m6-12v9m6-12v9m6-12v9m6-12v9m6-12v9m6-12v9" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <path fill="url(#dots)" mask="url(#edge)" d="M0 0h360v244H0z"/>
+  <path d="m59 173 121 56 121-56-121-55z" fill="#98aabf" opacity=".23"/>
+  <g stroke="#8c9aaa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m125 165-71 32-32-14m231-33 54 24 31-14M60 87 32 74l34-16m185-13 34-15 24 11"/>
+    <path d="M38 116h10m-5-5v10m268-16h10m-5-5v10M101 26h8m-4-4v8m158 172h8m-4-4v8"/>
+    <g fill="#c3f868" stroke="#202735"><circle cx="22" cy="183" r="4"/><circle cx="338" cy="160" r="4"/><circle cx="66" cy="58" r="4"/><circle cx="309" cy="41" r="4"/></g>
+  </g>
+  <use href="#unit" y="68"/><use href="#unit" y="34"/><use href="#unit"/>
+  <path d="m139 70 41-19 41 19-41 19z" fill="#c3f868" stroke="#202735" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="m167 68 13 1-3 6m6 1 12-6" stroke="#202735" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

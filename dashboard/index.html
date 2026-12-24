@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" class="bg-[#f7f8fa] text-slate-950 dark:bg-[#101115] dark:text-white [color-scheme:light_dark]">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reporting · Nö!</title>
+  <script defer src="/echarts.js"></script>
+  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="min-w-[960px] antialiased">
+  <header class="border-b border-black/8 bg-white dark:border-white/10 dark:bg-[#15161b]">
+    <div class="mx-auto flex h-18 max-w-[1520px] items-center gap-6 px-[5%]">
+      <div class="flex items-center gap-2 text-2xl font-extrabold tracking-tight">
+        <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="11" fill="#bef264"/>
+          <path fill="#191a21" d="M5 8l13 5 13-5v11c0 6-7 10-13 12C12 29 5 25 5 19z"/>
+          <path fill="#bef264" d="M9 15l7 2q-1 8-7 3zM27 15l-7 2q1 8 7 3z"/>
+        </svg>Nö!
+      </div>
+      <span class="h-6 w-px rotate-15 bg-black/15 dark:bg-white/20"></span>
+      <label class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">Project
+        <select id="project" class="max-w-64 cursor-pointer rounded-md bg-transparent p-1 font-semibold text-slate-900 dark:text-white" disabled><option>—</option></select>
+      </label>
+      <span class="ml-auto text-sm font-medium">Reporting</span>
+    </div>
+  </header>
+  <main class="mx-auto max-w-[1520px] px-[5%] pt-12 pb-10">
+    <div class="mb-9 flex items-center justify-between">
+      <div aria-live="polite">
+        <h1 id="total" class="text-[clamp(36px,3.3vw,54px)] leading-tight font-semibold tracking-[-0.05em] tabular-nums">Policy reports</h1>
+        <p id="summary" class="mt-2 text-sm text-slate-500 dark:text-slate-400">Loading reports…</p>
+      </div>
+      <div class="flex items-center gap-4 text-sm">
+        <button id="reset" hidden class="cursor-pointer rounded-lg px-3 py-2 font-medium hover:bg-black/5 dark:hover:bg-white/10">← Overview</button>
+        <select aria-label="Site" id="site" disabled class="max-w-64 cursor-pointer rounded-lg border border-black/10 bg-white px-3 py-2 font-medium shadow-xs dark:border-white/10 dark:bg-[#1d1e25]"><option>All sites</option></select>
+        <span class="flex items-center gap-2 text-slate-500 dark:text-slate-400"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l3 2"/></svg>Last 24 hours</span>
+      </div>
+    </div>
+    <section class="rounded-3xl border border-black/7 bg-white px-8 py-6 shadow-[0_6px_26px_#17172d05] dark:border-white/10 dark:bg-[#191a20]">
+      <div class="grid grid-cols-3 text-sm [&>span:nth-child(2)]:text-center [&>span:last-child]:text-right font-semibold text-slate-500 dark:text-slate-400">
+        <span>Site visited</span><span>Resource type</span><span>Source</span>
+      </div>
+      <div id="chart" class="my-4 h-[clamp(370px,50vh,650px)]" aria-label="Policy reports by site, resource type and source"></div>
+      <div class="flex items-center gap-5 border-t border-black/8 pt-5 text-[13px] text-slate-600 dark:border-white/10 dark:text-slate-300">
+        <span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-[#f3745f]"></i>Other origin</span>
+        <span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-[#24b59e]"></i>Same origin</span>
+        <span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-[#98a2b3]"></i>Inline or other</span>
+        <button id="more" hidden class="cursor-pointer font-semibold underline underline-offset-4">Show all</button>
+        <span id="hint" class="ml-auto"></span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

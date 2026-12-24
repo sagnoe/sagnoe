@@ -1,0 +1,11 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/**
+!duckpack.toml
+!tables/schema.sql
+!nix/duckdb.json
+!runtime/kubernetes/init.sh
+
+!dashboard/dist/**
+!dashboard/index.html

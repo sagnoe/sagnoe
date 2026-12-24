@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Nö! test</title>
+  <h1>Nö! test</h1>
+  <p id="status">The inline script did not run.</p>
+  <script>
+    // The sample policy reports this inline script and lets it run.
+    document.getElementById('status').textContent = 'The inline script ran. Check the collector for a report.';
+    document.title = 'executed';
+  </script>
+</html>

@@ -1,0 +1,190 @@
+const colors = { site: "#9282ed", external: "#f3745f", internal: "#24b59e", other: "#98a2b3" };
+const el = (id) => document.getElementById(id);
+const project = el("project");
+const site = el("site");
+const chart = echarts.init(el("chart"), undefined, { renderer: "svg" });
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const number = new Intl.NumberFormat("en-US").format;
+const describe = (n, label) => number(n) + " " + label + (n === 1 ? "" : "s");
+const label = (name) => name.replace(/^https:\/\//, "");
+let projects = {};
+let source = "";
+let resource = "";
+let expanded = false;
+const categories = {
+    "script-src": "Scripts", "script-src-elem": "Scripts", "script-src-attr": "Scripts",
+    "style-src": "Styles", "style-src-elem": "Styles", "style-src-attr": "Styles",
+    "img-src": "Images", "font-src": "Fonts", "media-src": "Media", "connect-src": "Connections",
+    "worker-src": "Workers", "child-src": "Frames & workers", "frame-src": "Frames",
+    "object-src": "Objects", "manifest-src": "Manifests", "form-action": "Forms",
+    "frame-ancestors": "Embedding", "base-uri": "Base URLs"
+};
+function typeId(row) {
+    const key = row.directive || "Other";
+    return "type:" + (Object.hasOwn(categories, key) ? categories[key] : "Other");
+}
+function selectOptions(element, names, all) {
+    const previous = element.value;
+    const options = names.map(name => new Option(label(name), name));
+    if (all)
+        options.unshift(new Option(all, ""));
+    element.replaceChildren(...options);
+    if (names.includes(previous))
+        element.value = previous;
+    element.disabled = options.length <= 1;
+}
+// A host can be internal on one site and external on another.
+function destination(flow) {
+    const name = flow.source || "Unspecified";
+    const kind = name === flow.site ? "internal" : /^https?:/.test(name) ? "external" : "other";
+    return { id: kind + ":" + name, name, kind };
+}
+function totals(rows, key) {
+    const sums = new Map();
+    for (const row of rows) {
+        const id = key(row);
+        sums.set(id, (sums.get(id) || 0) + row.count);
+    }
+    return new Map([...sums].sort((a, b) => b[1] - a[1]));
+}
+function render() {
+    const all = Object.hasOwn(projects, project.value) ? projects[project.value] : [];
+    selectOptions(site, [...totals(all, row => row.site).keys()], "All sites");
+    const rows = all.filter(row => (!site.value || site.value === row.site) &&
+        (!source || destination(row).id === source) && (!resource || typeId(row) === resource));
+    const types = totals(rows, typeId);
+    const sites = totals(rows, row => row.site);
+    const sources = totals(rows, row => destination(row).id);
+    const count = rows.reduce((sum, row) => sum + row.count, 0);
+    el("total").textContent = describe(count, "policy report");
+    el("summary").textContent = describe(sites.size, "site") + "  ·  " + describe(types.size, "resource type") + "  ·  " + describe(sources.size, "source");
+    el("reset").hidden = !site.value && !source && !resource;
+    el("more").hidden = Math.max(sites.size, sources.size) <= 10;
+    el("more").textContent = expanded ? "Show fewer" : "Show all";
+    el("hint").textContent = count ? "Select a site, type or source to explore" : "";
+    chart.clear();
+    if (!count) {
+        chart.setOption({ title: { text: project.value ? "No policy reports in the last 24 hours" : "No projects configured",
+                left: "center", top: "middle", textStyle: { color: "#8993a5", fontSize: 18, fontWeight: "normal" } } });
+        return;
+    }
+    const visible = (sums) => new Set([...sums.keys()].slice(0, expanded ? sums.size : 10));
+    const left = visible(sites), right = visible(sources);
+    const names = new Map();
+    const nodes = [];
+    const links = [];
+    const width = Math.min(290, Math.floor(el("chart").clientWidth * 0.275));
+    function column(sums, shown, isSite) {
+        let rest = 0;
+        for (const [id, n] of sums) {
+            if (!shown.has(id)) {
+                rest += n;
+                continue;
+            }
+            const kind = isSite ? "site" : id.split(":")[0];
+            add(id, isSite ? id : id.slice(id.indexOf(":") + 1), n, colors[kind]);
+        }
+        if (rest)
+            add(isSite ? "moreSites" : "moreSources", "+" + describe(sums.size - shown.size, isSite ? "site" : "source"), rest, colors.other);
+        function add(id, title, n, color) {
+            const text = label(title);
+            names.set(id, text);
+            const max = Math.floor((width - 34 - number(n).length * 8) / 7.6);
+            const short = text.length <= max ? text : text.slice(0, Math.max(3, max - 9)) + "…" + text.slice(-8);
+            nodes.push({ name: id, depth: isSite ? 0 : 2, itemStyle: { color, borderRadius: 3 },
+                label: { position: isSite ? "left" : "right", distance: 14,
+                    formatter: isSite ? short + "   {n|" + number(n) + "}" : "{n|" + number(n) + "}   " + short } });
+        }
+    }
+    column(sites, left, true);
+    column(sources, right, false);
+    for (const [id, n] of types) {
+        const name = id.slice(5);
+        names.set(id, name);
+        nodes.push({
+            name: id, depth: 1, itemStyle: { color: dark.matches ? "#989bc9" : "#b1afea", borderRadius: 3 },
+            label: { position: "inside", align: "center", verticalAlign: "middle", fontWeight: 600,
+                backgroundColor: dark.matches ? "#292a37" : "#f4f4ff", borderRadius: 6, padding: [5, 9],
+                formatter: name + "  {n|" + number(n) + "}" }
+        });
+    }
+    // Aggregate each side independently. Recompute both from the same
+    // filtered rows on selection so unrelated sites and sources disappear.
+    for (const side of ["left", "right"]) {
+        const pairs = totals(rows, row => {
+            const target = destination(row).id;
+            return JSON.stringify(side === "left"
+                ? [left.has(row.site) ? row.site : "moreSites", typeId(row)]
+                : [typeId(row), right.has(target) ? target : "moreSources"]);
+        });
+        for (const [pair, value] of pairs) {
+            const [from, to] = JSON.parse(pair);
+            links.push({ source: from, target: to, value });
+        }
+    }
+    const size = Math.max(left.size, right.size, types.size) + (el("more").hidden || expanded ? 0 : 1);
+    el("chart").style.minHeight = size * 48 + "px";
+    const height = el("chart").clientHeight;
+    chart.resize();
+    const inset = Math.max(12, (chart.getHeight() - Math.max(150, size * 96)) / 2);
+    const series = {
+        type: "sankey", data: nodes, links, left: width, right: width, top: inset, bottom: inset,
+        nodeWidth: 10, nodeGap: Math.min(32, Math.floor(height / (size * 1.65))), layoutIterations: 0,
+        draggable: false, animation: false, emphasis: { focus: "adjacency", lineStyle: { opacity: 0.72 } },
+        label: { fontFamily: "system-ui", fontSize: 13, fontWeight: 500, color: dark.matches ? "#edeef6" : "#23263b",
+            rich: { n: { fontFamily: "system-ui", fontWeight: 600, fontSize: 13, color: dark.matches ? "#afb6c9" : "#697288" } } },
+        lineStyle: { color: "gradient", curveness: 0.52, opacity: dark.matches ? 0.48 : 0.37 }
+    };
+    chart.setOption({ animation: false, series: [series], tooltip: { trigger: "item", renderMode: "richText", confine: true,
+            formatter: (p) => {
+                const d = p.data;
+                const title = d.source && d.target ? names.get(d.source) + " → " + names.get(d.target) : names.get(d.name);
+                return title + "\n" + describe(p.value, "report");
+            } } });
+}
+function reset() { site.value = ""; source = ""; resource = ""; expanded = false; render(); }
+chart.on("click", event => {
+    const d = event.data;
+    const from = d.source || d.name, to = d.target || d.name;
+    if (from === "moreSites" || to === "moreSources")
+        expanded = true;
+    else {
+        if (from.startsWith("type:"))
+            resource = from;
+        if (to.startsWith("type:"))
+            resource = to;
+        if (from.startsWith("https://"))
+            site.value = from;
+        if (/^(external|internal|other):/.test(to))
+            source = to;
+    }
+    render();
+});
+project.onchange = reset;
+site.onchange = () => { source = ""; resource = ""; expanded = false; render(); };
+el("reset").onclick = reset;
+el("more").onclick = () => { expanded = !expanded; render(); };
+dark.onchange = render;
+window.onresize = render;
+async function refresh() {
+    try {
+        const response = await fetch("/api/reporting");
+        if (response.status === 401) {
+            chart.clear();
+            el("total").textContent = "Sign in again";
+        }
+        if (!response.ok)
+            throw Error();
+        projects = await response.json();
+        selectOptions(project, Object.keys(projects));
+        render();
+    }
+    catch {
+        el("summary").textContent = "Could not refresh reports. Retrying in one minute.";
+    }
+    finally {
+        setTimeout(refresh, 60000);
+    }
+}
+void refresh();
+export {};

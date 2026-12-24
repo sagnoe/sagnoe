@@ -1,0 +1,14 @@
+{
+  "aarch64-darwin": {
+    "url": "https://files.pythonhosted.org/packages/a3/82/ce6508f3d442c50e6ac1d4f134ae5ff447ddad491a62d019b5484fa23c0d/duckpack-0.3.7-cp310-abi3-macosx_11_0_arm64.whl",
+    "sha256": "6e551cee397a8768ee38e1e654441612a177e14c9783a223f84dd9e8d19864fa"
+  },
+  "aarch64-linux": {
+    "url": "https://files.pythonhosted.org/packages/9c/b0/eca3bb4d7777386f29bef1709d4a2dd051b99a50b2673a65a7c4e8fd1ae6/duckpack-0.3.7-cp310-abi3-manylinux_2_28_aarch64.whl",
+    "sha256": "92da37a87dba6cee57942585305d68b0af2d7130bf3d9af71249cc6e1a5f1865"
+  },
+  "x86_64-linux": {
+    "url": "https://files.pythonhosted.org/packages/18/03/2e62969dc5b3219e78662cd42b747508a8e706717a638cd37a0fdd8a71e2/duckpack-0.3.7-cp310-abi3-manylinux_2_28_x86_64.whl",
+    "sha256": "8aa30901548d5c53004460c3a4bd9e44eea5348d0e42cf8be0ada24061ccec94"
+  }
+}

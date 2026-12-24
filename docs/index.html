@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Install the Nö! browser report collector on your own Hetzner Cloud server.">
+    <title>Install Nö!</title>
+    <link rel="icon" type="image/svg+xml" href="server.svg">
+    <link rel="stylesheet" href="guide.css">
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#/" aria-label="Nö! documentation home">
+        <svg viewBox="0 0 42 36" width="40" height="36" aria-hidden="true">
+          <path fill="#1c2330" d="M4 13 2 2l12 5h14l12-5-2 11v9q0 7-7 7h-5l-5 5-5-5h-5q-7 0-7-7z"/>
+          <g fill="#c4f759"><circle cx="13.5" cy="17.5" r="6.4"/><circle cx="28.5" cy="17.5" r="6.4"/></g>
+          <g fill="#1c2330"><circle cx="14.5" cy="17.5" r="3.3"/><circle cx="27.5" cy="17.5" r="3.3"/></g>
+        </svg>
+        Nö!
+      </a>
+      <span class="label">Documentation</span>
+      <button id="find" aria-label="Search guide" aria-keyshortcuts="/ Control+k Meta+k">
+        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <span>Search guide</span><kbd>/</kbd>
+      </button>
+      <button id="print" aria-label="Print guide" title="Print guide">
+        <svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg>
+      </button>
+      <button id="theme" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg viewBox="0 0 24 24"><path d="M20.7 14a9 9 0 0 1-10.8-11 9.1 9.1 0 1 0 10.8 11Z"/></svg>
+      </button>
+    </header>
+    <dialog aria-label="Search guide">
+      <form method="dialog"><input type="search" placeholder="Search the installation guide" aria-label="Search sections" autofocus><button>Close</button></form>
+      <nav aria-label="Search results"></nav>
+    </dialog>
+    <div id="app"><a href="README.md">Read the installation guide</a></div>
+    <script src="guide.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docsify@5.1.0/dist/docsify.min.js"
+            integrity="sha384-hx+mDRaRp2tw2tlDV9AVMMkU5zRLpaEIGGYt3k1ZiWSxGxIzCyP3FceVHUAMb1bI" crossorigin="anonymous"></script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+# Import inside the HTTPS site block. Put the app in a fallback handle block.
+header {
+	Reporting-Endpoints `halt9000="https://{$HALT_SITE:shop.example.org}/_reports"`
+	Content-Security-Policy-Report-Only "script-src 'self'; report-to halt9000"
+}
+
+handle /_reports {
+	@other not method POST
+	respond @other 405
+	request_body {
+		max_size 64KiB
+	}
+	rewrite * /shop/reports
+	reverse_proxy https://{$HALT_COLLECTOR:reports.example.org} {
+		header_up -Cookie
+		header_up -Authorization
+		header_up -Proxy-Authorization
+		transport http {
+			tls_trust_pool file {$HALT_CA:/etc/ssl/certs/ca-certificates.crt}
+		}
+	}
+}

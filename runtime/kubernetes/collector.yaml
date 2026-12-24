@@ -1,0 +1,119 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: halt9000
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: reports
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: halt9000
+spec:
+  # DuckDB allows one writer. Stop the old pod before starting its replacement.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: halt9000
+  template:
+    metadata:
+      labels:
+        app: halt9000
+    spec:
+      serviceAccountName: halt9000
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: schema
+          image: halt9000
+          imagePullPolicy: IfNotPresent
+          command: [/bin/sh, /app/init.sh]
+          envFrom:
+            - configMapRef:
+                name: project
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources: &resources
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: scratch, mountPath: /tmp}
+      containers:
+        - name: collector
+          image: halt9000
+          imagePullPolicy: IfNotPresent
+          securityContext: *restricted
+          resources: *resources
+          ports:
+            - {name: https, containerPort: 8443}
+          env:
+            - {name: BIND, value: "0.0.0.0:8443"}
+            - {name: CERT, value: /tls/tls.crt}
+            - {name: KEY, value: /tls/tls.key}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tls, mountPath: /tls, readOnly: true}
+          livenessProbe:
+            httpGet: {scheme: HTTPS, port: https, path: /livez}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {scheme: HTTPS, port: https, path: /readyz}
+            periodSeconds: 5
+            timeoutSeconds: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: reports
+        - name: scratch
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tls
+          secret:
+            secretName: halt9000-tls
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: halt9000
+spec:
+  selector:
+    app: halt9000
+  ports:
+    - {name: https, port: 443, targetPort: https}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: halt9000
+spec:
+  podSelector:
+    matchLabels:
+      app: halt9000
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8443}
+  egress: []

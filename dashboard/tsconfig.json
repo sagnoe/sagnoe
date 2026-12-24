@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "strict": true, "target": "ES2022", "module": "ESNext",
+    "moduleResolution": "bundler", "outDir": "dist",
+    "skipLibCheck": true, "noEmitOnError": true
+  },
+  "include": ["app.ts"]
+}

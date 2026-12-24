@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "tsc && tailwindcss -i input.css -o dist/style.css --minify && cp node_modules/echarts/dist/echarts.min.js dist/ && cp node_modules/echarts/LICENSE node_modules/echarts/NOTICE dist/"
+  },
+  "dependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "echarts": "6.1.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2"
+  }
+}

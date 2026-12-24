@@ -1,0 +1,111 @@
+name: Collector checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  revisions:
+    runs-on: ubuntu-24.04
+    outputs:
+      commits: ${{ steps.list.outputs.commits }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: list
+        name: Include each main commit in a multi-commit push
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA"; then
+            git rev-list --reverse --first-parent "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
+          else
+            echo "$GITHUB_SHA" > "$RUNNER_TEMP/commits"
+          fi
+          echo "commits=$(jq -Rsc 'split("\n") | map(select(length > 0))' "$RUNNER_TEMP/commits")" >> "$GITHUB_OUTPUT"
+
+  browsers:
+    name: Firefox and Chrome / ${{ matrix.runtime }} / ${{ matrix.commit }}
+    needs: revisions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(needs.revisions.outputs.commits) }}
+        runtime: [hetzner, kubernetes]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: browsers-${{ matrix.runtime }}
+      - name: Run both browsers against the installed collector
+        run: nix develop -c just test runtime ${{ matrix.runtime }}
+
+  check:
+    needs: revisions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(needs.revisions.outputs.commits) }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+      MEASUREMENT_SHA: ${{ matrix.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - uses: taiki-e/install-action@just
+      - name: Verify dashboard assets
+        working-directory: dashboard
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- dist
+      - name: Nix and schema
+        run: just test schema
+      - uses: Swatinem/rust-cache@v2
+      - name: Pre-commit checks
+        run: just test
+      - name: HTTPS
+        run: just test https
+      - name: Install k6
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/grafana/k6/releases/download/v1.3.0/k6-v1.3.0-linux-amd64.tar.gz -o k6.tar.gz
+          echo "84d26fc1f7bc03e02f2e016b3b1b20c032e05dfe461fca82de4e3a6ebe72ddbd  k6.tar.gz" | sha256sum -c -
+          tar -xzf k6.tar.gz
+          echo "$RUNNER_TEMP/k6-v1.3.0-linux-amd64" >> "$GITHUB_PATH"
+      - name: Load and storage
+        run: just test load
+      - uses: taiki-e/install-action@cargo-mutants
+        if: always() && !cancelled()
+      - name: Mutation testing
+        if: always() && !cancelled()
+        run: just test mutants
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measurements-${{ matrix.commit }}-${{ github.run_attempt }}
+          retention-days: 90
+          path: |
+            measurements.json
+            mutants.out/outcomes.json
+            mutants.out/*.txt
