@@ -36,7 +36,7 @@ In [Requestly](https://requestly.com/blog/how-to-modify-http-headers-in-chrome-f
 
 ```http
 Reporting-Endpoints: halt9000="https://reports.example.org/shop/reports"
-Content-Security-Policy-Report-Only: script-src 'none'; report-to halt9000
+Content-Security-Policy-Report-Only: default-src 'none'; report-to halt9000
 ```
 
 `halt9000` names the destination. `report-to halt9000` tells Chrome to use the URL with that name. Report-only mode lets scripts run while reporting violations.
@@ -71,14 +71,24 @@ Create two **Modify Headers** rules in Requestly. Keep them private.
 2. **Response** — Match the pages you want to test. Filter by **Main Document**. Add this header. Leave any enforcing policy in place.
 
 ```http
-Content-Security-Policy-Report-Only: script-src 'none'; report-uri https://reports.example.org/test/trial/reports
+Content-Security-Policy-Report-Only: default-src 'none'; report-uri https://reports.example.org/test/trial/reports
 ```
 
-For broader coverage, replace `script-src 'none'` with `default-src 'none'` in the report-only policy. This also covers styles, fonts, images, connections and other resources. It can generate many reports. A report describes an attempt. It does not confirm a successful download.
+`default-src 'none'` covers scripts, workers, styles, fonts, images, connections and other resources. To focus on scripts, use `script-src 'none'` instead. Workers can fall back to that directive. It can generate many reports. A report describes an attempt. It does not confirm a successful download.
 
 Chrome can attach the key to `report-uri` requests. Its background `report-to` uploads skip the header rule. In **DevTools → Network**, look for a `POST` with status `204`. A missing, invalid or expired key returns `401`.
 
 > **Privacy** — Chrome can send full URLs before Nö! strips paths and queries. Use `https://*` only for a deliberate all-site test. Turn off both rules and restore site access when you finish. Expiry stops storage. It does not turn off Chrome or delete saved reports.
+
+## See which files responded
+
+The chart counts browser reports. A site and a source can have the same name when the site requests its own files. Select a site, type or source to narrow the chart. The collector stores origins, so it cannot recover earlier file paths.
+
+To check individual files in Chrome, open **DevTools → Network** and reload the page. [Export a sanitized network archive](https://developer.chrome.com/docs/devtools/network/reference/#save-as-har). In Nö!, choose **Open network export** and select the `.har` file.
+
+The chart now shows responses in that capture. Select a resource type to see paths and response codes below it. A `200` means a successful response. A `304` means the browser can reuse a cached response. Neither confirms that a script ran. Entries without an identifiable page appear under **Unknown page**.
+
+The archive stays in the tab. Nö! hides query strings and fragments. Paths can still contain private information. Choose **Close local capture** to return to live reports.
 
 ## Run the browser tests
 

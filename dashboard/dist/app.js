@@ -1,3 +1,5 @@
+import { readNetwork } from "./network.js";
+let capture;
 const colors = { site: "#9282ed", external: "#f3745f", internal: "#24b59e", other: "#98a2b3" };
 const el = (id) => document.getElementById(id);
 const project = el("project");
@@ -20,6 +22,8 @@ const categories = {
     "frame-ancestors": "Embedding", "base-uri": "Base URLs"
 };
 function typeId(row) {
+    if (row.file)
+        return "type:" + row.file.type;
     const key = row.directive || "Other";
     return "type:" + (Object.hasOwn(categories, key) ? categories[key] : "Other");
 }
@@ -48,7 +52,7 @@ function totals(rows, key) {
     return new Map([...sums].sort((a, b) => b[1] - a[1]));
 }
 function render() {
-    const all = Object.hasOwn(projects, project.value) ? projects[project.value] : [];
+    const all = capture ?? (Object.hasOwn(projects, project.value) ? projects[project.value] : []);
     selectOptions(site, [...totals(all, row => row.site).keys()], "All sites");
     const rows = all.filter(row => (!site.value || site.value === row.site) &&
         (!source || destination(row).id === source) && (!resource || typeId(row) === resource));
@@ -56,12 +60,13 @@ function render() {
     const sites = totals(rows, row => row.site);
     const sources = totals(rows, row => destination(row).id);
     const count = rows.reduce((sum, row) => sum + row.count, 0);
-    el("total").textContent = describe(count, "policy report");
+    el("total").textContent = describe(count, capture ? "resource response" : "policy report");
     el("summary").textContent = describe(sites.size, "site") + "  ·  " + describe(types.size, "resource type") + "  ·  " + describe(sources.size, "source");
     el("reset").hidden = !site.value && !source && !resource;
     el("more").hidden = Math.max(sites.size, sources.size) <= 10;
     el("more").textContent = expanded ? "Show fewer" : "Show all";
     el("hint").textContent = count ? "Select a site, type or source to explore" : "";
+    showDetails(rows, count, types, sites);
     chart.clear();
     if (!count) {
         chart.setOption({ title: { text: project.value ? "No policy reports in the last 24 hours" : "No projects configured",
@@ -153,7 +158,7 @@ chart.on("click", event => {
             resource = from;
         if (to.startsWith("type:"))
             resource = to;
-        if (from.startsWith("https://"))
+        if (/^https?:/.test(from) || from === "Unknown page")
             site.value = from;
         if (/^(external|internal|other):/.test(to))
             source = to;
@@ -177,7 +182,8 @@ async function refresh() {
             throw Error();
         projects = await response.json();
         selectOptions(project, Object.keys(projects));
-        render();
+        if (!capture)
+            render();
     }
     catch {
         el("summary").textContent = "Could not refresh reports. Retrying in one minute.";
@@ -186,5 +192,65 @@ async function refresh() {
         setTimeout(refresh, 60000);
     }
 }
+const picker = el("network");
+el("choose").onclick = () => picker.click();
+picker.onchange = async () => {
+    const file = picker.files?.[0];
+    if (!file)
+        return;
+    picker.value = "";
+    try {
+        const rows = readNetwork(await file.text());
+        if (!rows.length)
+            throw Error();
+        capture = rows;
+        reset();
+    }
+    catch {
+        el("hint").textContent = "Choose a network archive with successful responses.";
+    }
+};
+el("close").onclick = () => { capture = undefined; reset(); };
+function showDetails(rows, count, types, sites) {
+    el("period").hidden = !!capture;
+    el("choose").hidden = !!capture;
+    el("close").hidden = !capture;
+    el("workspace").hidden = !!capture;
+    const details = el("details");
+    details.replaceChildren();
+    details.hidden = !capture && !(source || resource || site.value);
+    if (details.hidden || !rows.length)
+        return;
+    const heading = document.createElement("h2");
+    heading.className = "text-lg font-semibold";
+    const name = sites.size === 1 ? label(rows[0].site) : describe(sites.size, "site");
+    const type = types.size === 1 ? typeId(rows[0]).slice(5).toLowerCase() : "resources";
+    const own = rows.every(row => row.site === row.source);
+    heading.textContent = capture ? "Files in this capture"
+        : name + " · " + type + (own ? " from the same site" : "");
+    const note = document.createElement("p");
+    note.className = "mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400";
+    note.textContent = capture
+        ? "Successful responses and cache checks. Paths exclude query strings. Files stay in this tab."
+        : describe(count, "policy report") + ". Reports omit file paths and cannot confirm downloads. Open a network export to see files.";
+    details.append(heading, note);
+    if (!capture)
+        return;
+    const list = document.createElement("ul");
+    list.className = "max-h-80 overflow-auto divide-y divide-black/5 dark:divide-white/10";
+    const files = totals(rows, row => JSON.stringify([row.file?.status, row.file?.type, row.source + row.file.path]));
+    for (const [key, n] of files) {
+        const [status, kind, path] = JSON.parse(key);
+        const item = document.createElement("li");
+        item.className = "flex gap-4 py-2 text-sm";
+        for (const value of [String(status), kind, path, n > 1 ? "×" + number(n) : ""]) {
+            const field = document.createElement("span");
+            field.className = "first:text-teal-600 dark:first:text-teal-400 nth-2:w-28 nth-3:flex-1 nth-3:break-all nth-3:font-mono";
+            field.textContent = value;
+            item.append(field);
+        }
+        list.append(item);
+    }
+    details.append(list);
+}
 void refresh();
-export {};

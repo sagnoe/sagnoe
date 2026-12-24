@@ -121,6 +121,7 @@ fn dashboard(db: &Connection, password: &str) -> Router {
         }))
         .route("/style.css", asset("text/css",include_str!("../dashboard/dist/style.css")))
         .route("/echarts.js", asset("text/javascript",include_str!("../dashboard/dist/echarts.min.js")))
+        .route("/network.js", asset("text/javascript",include_str!("../dashboard/dist/network.js")))
         .route("/app.js", asset("text/javascript",include_str!("../dashboard/dist/app.js")))
         .route("/api/reporting", get(move || async move {
             let data = latest.borrow().clone().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
@@ -158,6 +159,7 @@ async fn login_covers_page_assets_and_data() {
         "/",
         "/api/reporting",
         "/app.js",
+        "/network.js",
         "/style.css",
         "/echarts.js",
     ] {

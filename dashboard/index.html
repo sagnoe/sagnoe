@@ -19,10 +19,12 @@
         </svg>Nö!
       </div>
       <span class="h-6 w-px rotate-15 bg-black/15 dark:bg-white/20"></span>
-      <label class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">Project
+      <label id="workspace" class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">Project
         <select id="project" class="max-w-64 cursor-pointer rounded-md bg-transparent p-1 font-semibold text-slate-900 dark:text-white" disabled><option>—</option></select>
       </label>
-      <span class="ml-auto text-sm font-medium">Reporting</span>
+      <button id="choose" class="ml-auto cursor-pointer rounded-lg border border-black/10 px-3 py-2 text-sm font-medium hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/10" title="Open a local .har file from your browser’s Network panel">Open network export</button>
+      <input id="network" type="file" accept=".har,.json" hidden>
+      <button id="close" hidden class="ml-auto cursor-pointer text-sm font-medium">Close local capture</button>
     </div>
   </header>
   <main class="mx-auto max-w-[1520px] px-[5%] pt-12 pb-10">
@@ -34,7 +36,7 @@
       <div class="flex items-center gap-4 text-sm">
         <button id="reset" hidden class="cursor-pointer rounded-lg px-3 py-2 font-medium hover:bg-black/5 dark:hover:bg-white/10">← Overview</button>
         <select aria-label="Site" id="site" disabled class="max-w-64 cursor-pointer rounded-lg border border-black/10 bg-white px-3 py-2 font-medium shadow-xs dark:border-white/10 dark:bg-[#1d1e25]"><option>All sites</option></select>
-        <span class="flex items-center gap-2 text-slate-500 dark:text-slate-400"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l3 2"/></svg>Last 24 hours</span>
+        <span id="period" class="flex items-center gap-2 text-slate-500 dark:text-slate-400"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l3 2"/></svg>Last 24 hours</span>
       </div>
     </div>
     <section class="rounded-3xl border border-black/7 bg-white px-8 py-6 shadow-[0_6px_26px_#17172d05] dark:border-white/10 dark:bg-[#191a20]">
@@ -49,6 +51,7 @@
         <button id="more" hidden class="cursor-pointer font-semibold underline underline-offset-4">Show all</button>
         <span id="hint" class="ml-auto"></span>
       </div>
+      <section id="details" hidden class="mt-5 border-t border-black/10 pt-5 dark:border-white/10"></section>
     </section>
   </main>
 </body>

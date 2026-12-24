@@ -78,6 +78,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          node --test network.test.mjs
           git diff --exit-code -- dist
       - name: Nix and schema
         run: just test schema

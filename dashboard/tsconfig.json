@@ -4,5 +4,5 @@
     "moduleResolution": "bundler", "outDir": "dist",
     "skipLibCheck": true, "noEmitOnError": true
   },
-  "include": ["app.ts"]
+  "include": ["app.ts","network.ts"]
 }
