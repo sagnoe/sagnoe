@@ -264,7 +264,7 @@ pub(super) fn trial_database() -> Connection {
     db.execute_batch(
         "INSERT INTO projects VALUES ('trial', '*'), ('unconfigured', '*');
          INSERT INTO report_tests VALUES
-            ('trial', sha256(repeat('a', 64)), current_timestamp + INTERVAL 1 HOUR);",
+            ('trial', sha256(repeat('a', 64)), to_timestamp(epoch(current_timestamp) + 3600));",
     )
     .unwrap();
     db

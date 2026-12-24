@@ -84,7 +84,7 @@ Chrome can attach the key to `report-uri` requests. Its background `report-to` u
 
 The chart counts browser reports. A site and a source can have the same name when the site requests its own files. Select a site, type or source to narrow the chart. The collector stores origins, so it cannot recover earlier file paths.
 
-To check individual files in Chrome, open **DevTools → Network** and reload the page. [Export a sanitized network archive](https://developer.chrome.com/docs/devtools/network/reference/#save-as-har). In Nö!, choose **Open network export** and select the `.har` file.
+To check individual files in Chrome, open **DevTools → Network** and reload the page. [Export a sanitized network archive](https://developer.chrome.com/docs/devtools/network/reference/#save-as-har). In Nö!, select a site, choose **Inspect a local .har file** below the flow chart and select the `.har` file.
 
 The chart now shows responses in that capture. Select a site, resource type or domain. The right column now shows individual file paths. Select a file to see its full origin, path and response code. A `200` means a successful response. A `304` means the browser can reuse a cached response. Neither confirms that a script ran. Entries without an identifiable page appear under **Unknown page**.
 

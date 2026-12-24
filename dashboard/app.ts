@@ -17,7 +17,7 @@ let projects: Projects = {};
 let source = "";
 let resource = "";
 let file = "";
-let expanded = false;
+
 
 const categories: Record<string,string> = {
   "script-src": "Scripts", "script-src-elem": "Scripts", "script-src-attr": "Scripts",
@@ -59,14 +59,14 @@ function totals(rows: Flow[], key: (row: Flow) => string) {
   return new Map([...sums].sort((a,b) => b[1] - a[1]));
 }
 
-const hourMs = 3600000;
+const stepMs = 300000;
 const clock = new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const palette: Record<string,string> = {
   Scripts:"#9182ef", Styles:"#ee987a", Images:"#2abaad", Workers:"#e5b858",
   Fonts:"#599de3", Connections:"#e484b7", Media:"#7cab54", Frames:"#ad7d56"
 };
 let selected: number | "latest" | "day" = "latest";
-let currentInterval: number | "day" = "day";
+
 const tip = el("tip");
 const hideTip = () => { tip.hidden = true; };
 function moveTip(x:number,y:number) {
@@ -86,7 +86,7 @@ function share(value:number,total:number) {
 function showTip(name:string,value:number,total:number,groups?:Map<string,number>) {
   el("tipLabel").textContent = name;
   el("tipCount").textContent = describe(value,capture ? "response" : "report");
-  el("tipShare").textContent = share(value,total)+(groups ? " of day" : " of selection");
+  el("tipShare").textContent = share(value,total)+(" of selection");
   const list = el("tipRows");
   list.replaceChildren();
   groups?.forEach((n,id)=>{
@@ -108,29 +108,34 @@ document.addEventListener("mousemove", e=>{
 });
 
 function timeline(rows: Flow[]) {
-  const end = Math.floor(Date.now()/hourMs);
-  const buckets = Array.from({length:25},(_,i) => {
-    const hour = end-24+i;
-    const entries = rows.filter(row => row.hour === hour);
-    return {hour,entries, groups:totals(entries,typeId), n:entries.reduce((n,r)=>n+r.count,0)};
+  const now = Math.floor(Date.now()/stepMs);
+  const latest = rows.reduce((last,row) => Math.max(last,row.bucket ?? 0),0) || now;
+  if (typeof selected === "number" && selected < now-288) selected = "latest";
+  const active = selected === "latest" ? Math.floor(latest/12)*12 : selected;
+
+  const day = active === "day";
+  const start = day ? Math.floor(now/12)*12-288 : active;
+  const width = day ? 12 : 1;
+  const entries = day ? rows : rows.filter(row => row.bucket! >= start && row.bucket! < start+12);
+  const buckets = Array.from({length:day ? 25 : 12},(_,i) => {
+    const hour = start+i*width;
+    const records = entries.filter(row => row.bucket! >= hour && row.bucket! < hour+width);
+    return {hour, groups:totals(records,typeId), n:records.reduce((n,r)=>n+r.count,0)};
   });
-  const latest = buckets.filter(b => b.n).at(-1)?.hour ?? end;
-  if (typeof selected === "number" && selected < end-24) selected = "latest";
-  const active = selected === "latest" ? latest : selected;
-  currentInterval = active;
   const dayTotal = buckets.reduce((sum,b)=>sum+b.n,0);
   const max = Math.max(1,...buckets.map(b=>b.n));
-  const types = [...totals(rows,typeId).keys()];
+  const types = [...totals(entries,typeId).keys()];
   const color = (key:string) => typeColor(key.slice(5));
-  const time = (h:number) => clock.format(h === end-24 ? Date.now()-24*hourMs : h*hourMs);
-  const span = (h:number) => time(h)+" – "+(h === end ? "now" : time(h+1));
-  el("interval").textContent = active === "day" ? "Last 24 hours" : span(active);
+  const time = (tick:number) => clock.format(Math.max(Date.now()-86400000,tick*stepMs));
+  const span = (tick:number, length=width) => time(tick)+" – "+(tick<=now && tick+length>now ? "now" : time(tick+length));
+  el("interval").textContent = day ? "Last 24 hours" : span(start,12);
   el("latest").setAttribute("aria-pressed", String(selected === "latest"));
   el("day").setAttribute("aria-pressed",String(selected === "day"));
   el("hours").replaceChildren(...buckets.map(({hour,groups,n},i)=>{
     const button = document.createElement("button");
     button.className = "min-w-0 flex-1 cursor-pointer rounded-md pt-1 hover:bg-violet-400/15 aria-pressed:bg-violet-400/15";
-    button.setAttribute("aria-pressed",String(hour === active));
+    if (!day) button.classList.add("cursor-default!");
+    if (hour > now) button.classList.add("opacity-30");
     const description = [span(hour),describe(n,"report"), ...[...groups].map(([key,v])=>key.slice(5)+" "+number(v))].join(" · ");
     button.setAttribute("aria-label",description);
     button.onmouseenter = () => showTip(span(hour),n,dayTotal,groups);
@@ -153,21 +158,21 @@ function timeline(rows: Flow[]) {
     }
     const tick = document.createElement("span");
     tick.className = "mt-1 block h-5 text-xs whitespace-nowrap text-slate-500 tabular-nums dark:text-slate-400";
-    if (i%3===0) tick.textContent = hour === end ? "Now" : time(hour);
+    if (!day || i%3===0) tick.textContent = day && i===24 ? "Now" : time(hour);
     tick.classList.add("relative","left-1/2","w-fit","-translate-x-1/2");
     button.append(stack,tick);
-    button.onclick = () => { selected = hour; clearDrill(); };
+    if (day) button.onclick = () => { selected = hour; render(); };
     return button;
   }));
-  return active === "day" ? rows : buckets.find(b=>b.hour===active)?.entries || [];
+  return entries;
 }
 
 function clearDrill() {
-  source = ""; file = ""; resource = ""; expanded = false;
+  source = ""; file = ""; resource = "";
   render();
 }
-el("day").onclick = () => { selected = "day"; clearDrill(); };
-el("latest").onclick = () => { selected = "latest"; clearDrill(); };
+el("day").onclick = () => { selected = "day"; render(); };
+el("latest").onclick = () => { selected = "latest"; render(); };
 
 const rings = {
   origins: echarts.init(el("origins"), undefined, { renderer:"svg" }),
@@ -239,9 +244,9 @@ function render() {
   const targetId = (row: Flow) => destination(row).id + (files ? row.file!.path : "");
   el("rightHeading").textContent = files ? "File" : "Source";
   const scoped = all.filter(row => !site.value || site.value === row.site);
-  const interval = capture ? scoped : timeline(scoped);
-  const rows = interval.filter(row =>
+  const filtered = scoped.filter(row =>
     (!source || destination(row).id === source) && (!file || targetId(row) === file) && (!resource || typeId(row) === resource));
+  const rows = capture ? filtered : timeline(filtered);
   distribution("origins",rows);
   distribution("types",rows);
   const types = totals(rows,typeId);
@@ -251,36 +256,27 @@ function render() {
   el("total").textContent = describe(count, capture ? "resource response" : "policy report");
   el("summary").textContent = "";
   breadcrumbs();
-  const hidden = [
-    sites.size > 10 ? describe(sites.size-10,"more site") : "",
-    sources.size > 10 ? describe(sources.size-10,files ? "more file" : "more source") : ""
-  ].filter(Boolean);
-  el("more").hidden = !hidden.length;
-  el("more").textContent = expanded ? "Return to top 10" : "Show " + hidden.join(" and ");
   showDetails(rows, count, types, sites);
   chart.clear();
   if (!count) {
+    el("chart").style.minHeight = "0px";
+    chart.resize();
     chart.setOption({title:{text: project.value ? "No reports in this interval" : "No projects configured",
       left:"center", top:"middle", textStyle:{color:"#8993a5", fontSize:18, fontWeight:"normal"}}});
     return;
   }
-  const visible = (sums: Map<string,number>) => new Set([...sums.keys()].slice(0,expanded ? sums.size : 10));
-  const left = visible(sites), right = visible(sources);
   const names = new Map<string,string>();
   const counts = new Map<string,number>();
   const nodes: NonNullable<SankeySeriesOption["data"]> = [];
   const links: NonNullable<SankeySeriesOption["links"]> = [];
   const width = Math.min(290, Math.floor(el("chart").clientWidth * 0.275));
-  function column(sums: Map<string,number>, shown: Set<string>, isSite: boolean) {
-    let rest = 0;
+  function column(sums: Map<string,number>, isSite: boolean) {
     for (const [id, n] of sums) {
-      if (!shown.has(id)) { rest += n; continue; }
       const kind = isSite ? "site" : id.split(":")[0] as keyof typeof colors;
       add(id, isSite ? id : id.slice(id.indexOf(":")+1), n, colors[kind]);
     }
-    if (rest) add(isSite ? "moreSites" : "moreSources", "+" + describe(sums.size-shown.size, isSite ? "site" : files ? "file" : "source"), rest, colors.other);
     function add(id: string, title: string, n: number, color: string) {
-      const path = files && !isSite && id !== "moreSources" ? new URL(title).pathname : "";
+      const path = files && !isSite ? new URL(title).pathname : "";
       const text = path || label(title);
       names.set(id, label(title));
       counts.set(id,n);
@@ -291,8 +287,8 @@ function render() {
           formatter: isSite ? short+"   {n|"+number(n)+"}" : "{n|"+number(n)+"}   "+short}});
     }
   }
-  column(sites,left,true);
-  column(sources,right,false);
+  column(sites,true);
+  column(sources,false);
   for (const [id,n] of types) {
     const name = id.slice(5);
     const color = typeColor(name);
@@ -312,15 +308,15 @@ function render() {
     const pairs = totals(rows, row => {
       const target = targetId(row);
       return JSON.stringify(side === "left"
-        ? [left.has(row.site) ? row.site : "moreSites",typeId(row)]
-        : [typeId(row),right.has(target) ? target : "moreSources"]);
+        ? [row.site,typeId(row)]
+        : [typeId(row),target]);
     });
     for (const [pair, value] of pairs) {
       const [from,to] = JSON.parse(pair) as [string,string];
       links.push({source:from,target:to,value});
     }
   }
-  const size = Math.max(left.size,right.size,types.size) + (el("more").hidden || expanded ? 0 : 1);
+  const size = Math.max(sites.size,sources.size,types.size);
   el("chart").style.minHeight = size * 32 + "px";
   const height = el("chart").clientHeight;
   chart.resize();
@@ -364,13 +360,11 @@ function breadcrumbs() {
   if (file) crumb(new URL(file.slice(file.indexOf(":")+1)).pathname, () => { file = ""; });
 }
 el("projectHome").onclick = reset;
-function reset() { site.value = ""; source = ""; file = ""; resource = ""; expanded = false; render(); }
+function reset() { site.value = ""; source = ""; file = ""; resource = ""; render(); }
 chart.on("click", event => {
   const d = event.data as {name:string;source?:string;target?:string};
   const from = d.source || d.name, to = d.target || d.name;
-  if (from === "moreSites" || to === "moreSources") expanded = true;
-  else {
-    if (!capture) selected = currentInterval;
+
     if (from.startsWith("type:")) resource = from;
     if (to.startsWith("type:")) resource = to;
     if (/^https?:/.test(from) || from === "Unknown page") site.value = from;
@@ -378,29 +372,27 @@ chart.on("click", event => {
       if (capture && el("rightHeading").textContent === "File") file = to;
       else source = to;
     }
-  }
   render();
 });
 project.onchange = () => { selected = "latest"; reset(); };
-site.onchange = () => { selected = "latest"; clearDrill(); };
+site.onchange = clearDrill;
 el("reset").onclick = reset;
-el("more").onclick = () => { expanded = !expanded; render(); };
 dark.onchange = render;
 window.onresize = render;
 const auto = el("auto") as HTMLSelectElement;
 const manual = el("refresh") as HTMLButtonElement;
 let timer: number | undefined;
 try {
-  const saved = localStorage.getItem("refreshMinutes");
+  const saved = localStorage.getItem("refreshSeconds");
   if (saved && [...auto.options].some(option => option.value === saved)) auto.value = saved;
 } catch { /* Storage can be disabled. */ }
 
 function schedule() {
   clearTimeout(timer);
-  if (!capture && Number(auto.value) > 0) timer = window.setTimeout(refresh, Number(auto.value)*60000);
+  if (!capture && Number(auto.value) > 0) timer = window.setTimeout(refresh, Number(auto.value)*1000);
 }
 auto.onchange = () => {
-  try { localStorage.setItem("refreshMinutes",auto.value); } catch { /* Use the tab setting. */ }
+  try { localStorage.setItem("refreshSeconds",auto.value); } catch { /* Use the tab setting. */ }
   schedule();
 };
 manual.onclick = refresh;
@@ -431,7 +423,7 @@ async function refresh() {
   }
 }
 const picker = el("network") as HTMLInputElement;
-el("choose").onclick = () => picker.click();
+
 picker.onchange = async () => {
   const file = picker.files?.[0];
   if (!file) return;
@@ -450,8 +442,9 @@ el("close").onclick = () => { capture = undefined; reset(); void refresh(); };
 
 function showDetails(rows: Flow[], count: number, types: Map<string,number>, sites: Map<string,number>) {
   el("refreshControls").hidden = !!capture;
+  el("history").hidden = !!capture;
   el("period").hidden = !!capture;
-  el("choose").hidden = !!capture;
+
   el("close").hidden = !capture;
 
   const details = el("details");
@@ -469,9 +462,16 @@ function showDetails(rows: Flow[], count: number, types: Map<string,number>, sit
   note.className = "mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400";
   note.textContent = capture
     ? "Successful responses and cache checks. Paths exclude query strings. Files stay in this tab."
-    : describe(count,"policy report") + ". Reports omit file paths and cannot confirm downloads. Open a network export to see files.";
+    : describe(count,"policy report") + ". Reports omit file paths and cannot confirm downloads.";
   details.append(heading,note);
-  if (!capture) return;
+  if (!capture) {
+    const inspect = document.createElement("button");
+    inspect.className = "text-sm font-medium underline underline-offset-4";
+    inspect.textContent = "Inspect a local .har file";
+    inspect.onclick = () => picker.click();
+    details.append(inspect);
+    return;
+  }
   const list = document.createElement("ul");
   list.className = "max-h-80 overflow-auto divide-y divide-black/5 dark:divide-white/10";
   const files = totals(rows,row => JSON.stringify([row.file?.status, row.file?.type, row.source + row.file!.path]));

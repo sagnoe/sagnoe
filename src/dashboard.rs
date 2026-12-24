@@ -22,9 +22,9 @@ fn snapshot(db: &Connection, projects: &Projects) -> duckdb::Result<Value> {
     let mut query = db.prepare(
         "SELECT origin, json_extract_string(body, '$.blockedURL') AS source,
                 count(*) AS n, json_extract_string(body, '$.effectiveDirective') AS directive,
-                floor(epoch(received_at)/3600)::BIGINT AS bucket
+                floor(epoch(received_at)/300)::BIGINT AS bucket
          FROM reports WHERE project_id = ? AND type = 'csp-violation'
-           AND received_at >= current_timestamp - INTERVAL 24 HOURS
+           AND epoch(received_at) >= epoch(current_timestamp) - 86400
          GROUP BY origin, source, directive, bucket ORDER BY n DESC, origin, source, directive",
     )?;
     for (name, ids) in projects {
@@ -35,8 +35,8 @@ fn snapshot(db: &Connection, projects: &Projects) -> duckdb::Result<Value> {
                 let source: Option<String> = row.get(1)?;
                 let count: i64 = row.get(2)?;
                 let directive: Option<String> = row.get(3)?;
-                let hour: i64 = row.get(4)?;
-                Ok(json!({"hour":hour,"site": site, "source": source, "count": count, "directive": directive}))
+                let bucket: i64 = row.get(4)?;
+                Ok(json!({"bucket":bucket,"site": site, "source": source, "count": count, "directive": directive}))
             })?;
             flows.extend(rows.collect::<duckdb::Result<Vec<_>>>()?);
         }
@@ -103,7 +103,7 @@ fn refresh(
             data.ok()
                 .map(|value| axum::body::Bytes::from(value.to_string())),
         );
-        std::thread::sleep(Duration::from_secs(60));
+        std::thread::sleep(Duration::from_secs(5));
     }
 }
 
@@ -147,7 +147,7 @@ fn publishes_only_selected_recent_csp_counts() {
     db.execute_batch(r#"INSERT INTO projects VALUES ('id1','*'),('private','*');
       INSERT INTO reports(project_id, origin, type, body)
       SELECT id,'https://shop.test','csp-violation','{"effectiveDirective":"script-src-elem","blockedURL":"inline","sourceFile":"secret"}' FROM projects;
-      INSERT INTO reports SELECT project_id,current_timestamp - INTERVAL 2 DAYS,type,age,origin,body FROM reports;
+      INSERT INTO reports SELECT project_id,to_timestamp(epoch(current_timestamp) - 172800),type,age,origin,body FROM reports;
       INSERT INTO reports(project_id,origin,type,body) VALUES ('id1','https://shop.test','csp-violation','{"effectiveDirective":"img-src"}')"#).unwrap();
     let projects = Projects::from([("Shop".into(), vec!["id1".into()])]);
     let mut result = snapshot(&db, &projects).unwrap();
@@ -155,7 +155,7 @@ fn publishes_only_selected_recent_csp_counts() {
         assert!(
             row.as_object_mut()
                 .unwrap()
-                .remove("hour")
+                .remove("bucket")
                 .unwrap()
                 .is_i64()
         );
