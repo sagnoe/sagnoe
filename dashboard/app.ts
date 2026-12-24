@@ -16,6 +16,7 @@ const label = (name: string) => name.replace(/^https:\/\//, "");
 let projects: Projects = {};
 let source = "";
 let resource = "";
+let file = "";
 let expanded = false;
 
 const categories: Record<string,string> = {
@@ -61,18 +62,21 @@ function totals(rows: Flow[], key: (row: Flow) => string) {
 function render() {
   const all = capture ?? (Object.hasOwn(projects, project.value) ? projects[project.value] : []);
   selectOptions(site, [...totals(all, row => row.site).keys()], "All sites");
+  const files = !!capture && !!(site.value || source || resource || file);
+  const targetId = (row: Flow) => destination(row).id + (files ? row.file!.path : "");
+  el("rightHeading").textContent = files ? "File" : "Source";
   const rows = all.filter(row => (!site.value || site.value === row.site) &&
-    (!source || destination(row).id === source) && (!resource || typeId(row) === resource));
+    (!source || destination(row).id === source) && (!file || targetId(row) === file) && (!resource || typeId(row) === resource));
   const types = totals(rows,typeId);
   const sites = totals(rows, row => row.site);
-  const sources = totals(rows, row => destination(row).id);
+  const sources = totals(rows, targetId);
   const count = rows.reduce((sum,row) => sum + row.count, 0);
   el("total").textContent = describe(count, capture ? "resource response" : "policy report");
-  el("summary").textContent = describe(sites.size,"site") + "  ·  " + describe(types.size,"resource type") + "  ·  " + describe(sources.size,"source");
-  el("reset").hidden = !site.value && !source && !resource;
+  el("summary").textContent = describe(sites.size,"site") + "  ·  " + describe(types.size,"resource type") + "  ·  " + describe(sources.size,files ? "file" : "source");
+  el("reset").hidden = !site.value && !source && !resource && !file;
   el("more").hidden = Math.max(sites.size, sources.size) <= 10;
   el("more").textContent = expanded ? "Show fewer" : "Show all";
-  el("hint").textContent = count ? "Select a site, type or source to explore" : "";
+  el("hint").textContent = count ? (files ? "Select a file for response details" : "Select a site, type or source to explore") : "";
   showDetails(rows, count, types, sites);
   chart.clear();
   if (!count) {
@@ -93,12 +97,13 @@ function render() {
       const kind = isSite ? "site" : id.split(":")[0] as keyof typeof colors;
       add(id, isSite ? id : id.slice(id.indexOf(":")+1), n, colors[kind]);
     }
-    if (rest) add(isSite ? "moreSites" : "moreSources", "+" + describe(sums.size-shown.size, isSite ? "site" : "source"), rest, colors.other);
+    if (rest) add(isSite ? "moreSites" : "moreSources", "+" + describe(sums.size-shown.size, isSite ? "site" : files ? "file" : "source"), rest, colors.other);
     function add(id: string, title: string, n: number, color: string) {
-      const text = label(title);
-      names.set(id, text);
+      const path = files && !isSite && id !== "moreSources" ? new URL(title).pathname : "";
+      const text = path || label(title);
+      names.set(id, label(title));
       const max = Math.floor((width - 34 - number(n).length * 8) / 7.6);
-      const short = text.length <= max ? text : text.slice(0, Math.max(3,max-9)) + "…" + text.slice(-8);
+      const short = text.length <= max ? text : path ? "…" + path.slice(1-max) : text.slice(0, Math.max(3,max-9)) + "…" + text.slice(-8);
       nodes.push({name:id, depth:isSite ? 0 : 2, itemStyle:{color, borderRadius:3},
         label:{position:isSite ? "left" : "right", distance:14,
           formatter: isSite ? short+"   {n|"+number(n)+"}" : "{n|"+number(n)+"}   "+short}});
@@ -120,7 +125,7 @@ function render() {
   // filtered rows on selection so unrelated sites and sources disappear.
   for (const side of ["left","right"]) {
     const pairs = totals(rows, row => {
-      const target = destination(row).id;
+      const target = targetId(row);
       return JSON.stringify(side === "left"
         ? [left.has(row.site) ? row.site : "moreSites",typeId(row)]
         : [typeId(row),right.has(target) ? target : "moreSources"]);
@@ -151,7 +156,7 @@ function render() {
     }}});
 }
 
-function reset() { site.value = ""; source = ""; resource = ""; expanded = false; render(); }
+function reset() { site.value = ""; source = ""; file = ""; resource = ""; expanded = false; render(); }
 chart.on("click", event => {
   const d = event.data as {name:string;source?:string;target?:string};
   const from = d.source || d.name, to = d.target || d.name;
@@ -160,12 +165,15 @@ chart.on("click", event => {
     if (from.startsWith("type:")) resource = from;
     if (to.startsWith("type:")) resource = to;
     if (/^https?:/.test(from) || from === "Unknown page") site.value = from;
-    if (/^(external|internal|other):/.test(to)) source = to;
+    if (/^(external|internal|other):/.test(to)) {
+      if (capture && el("rightHeading").textContent === "File") file = to;
+      else source = to;
+    }
   }
   render();
 });
 project.onchange = reset;
-site.onchange = () => { source = ""; resource = ""; expanded = false; render(); };
+site.onchange = () => { source = ""; file = ""; resource = ""; expanded = false; render(); };
 el("reset").onclick = reset;
 el("more").onclick = () => { expanded = !expanded; render(); };
 dark.onchange = render;
@@ -206,14 +214,14 @@ function showDetails(rows: Flow[], count: number, types: Map<string,number>, sit
   el("workspace").hidden = !!capture;
   const details = el("details");
   details.replaceChildren();
-  details.hidden = !capture && !(source || resource || site.value);
+  details.hidden = capture ? !file : !(source || resource || site.value);
   if (details.hidden || !rows.length) return;
   const heading = document.createElement("h2");
   heading.className = "text-lg font-semibold";
   const name = sites.size === 1 ? label(rows[0].site) : describe(sites.size, "site");
   const type = types.size === 1 ? typeId(rows[0]).slice(5).toLowerCase() : "resources";
   const own = rows.every(row => row.site === row.source);
-  heading.textContent = capture ? "Files in this capture"
+  heading.textContent = capture ? "Response details"
     : name + " · " + type + (own ? " from the same site" : "");
   const note = document.createElement("p");
   note.className = "mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400";

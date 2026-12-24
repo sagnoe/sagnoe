@@ -86,7 +86,7 @@ The chart counts browser reports. A site and a source can have the same name whe
 
 To check individual files in Chrome, open **DevTools → Network** and reload the page. [Export a sanitized network archive](https://developer.chrome.com/docs/devtools/network/reference/#save-as-har). In Nö!, choose **Open network export** and select the `.har` file.
 
-The chart now shows responses in that capture. Select a resource type to see paths and response codes below it. A `200` means a successful response. A `304` means the browser can reuse a cached response. Neither confirms that a script ran. Entries without an identifiable page appear under **Unknown page**.
+The chart now shows responses in that capture. Select a site, resource type or domain. The right column now shows individual file paths. Select a file to see its full origin, path and response code. A `200` means a successful response. A `304` means the browser can reuse a cached response. Neither confirms that a script ran. Entries without an identifiable page appear under **Unknown page**.
 
 The archive stays in the tab. Nö! hides query strings and fragments. Paths can still contain private information. Choose **Close local capture** to return to live reports.
 
