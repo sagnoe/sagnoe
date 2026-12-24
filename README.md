@@ -3,7 +3,7 @@
 <p align="center"><strong>Free. Forever. Made in Germany</strong> 🇩🇪</p>
 
 <p align="center">
-  <img src="assets/halt9000.svg" width="200" alt="Nö! robot owl catching a worm as other requests pass by">
+  <img src="docs/owl.svg" width="200" alt="Nö! robot owl catching a worm as other requests pass by">
 </p>
 
 *"Halt, Stop!" I can't load that.*

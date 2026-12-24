@@ -87,6 +87,24 @@ pub fn routes(db: &Connection) -> Router {
     dashboard(db, &password)
 }
 
+fn refresh(
+    reader: Connection,
+    projects: Projects,
+    sender: tokio::sync::watch::Sender<Option<axum::body::Bytes>>,
+) {
+    while !sender.is_closed() {
+        let data = snapshot(&reader, &projects);
+        if data.is_err() {
+            eprintln!("dashboard query failed");
+        }
+        sender.send_replace(
+            data.ok()
+                .map(|value| axum::body::Bytes::from(value.to_string())),
+        );
+        std::thread::sleep(Duration::from_secs(60));
+    }
+}
+
 fn dashboard(db: &Connection, password: &str) -> Router {
     let expected = axum::body::Bytes::from(STANDARD.encode(format!("admin:{password}")));
     let projects: Projects = std::env::var("DASHBOARD_PROJECTS")
@@ -98,19 +116,7 @@ fn dashboard(db: &Connection, password: &str) -> Router {
     if !projects.is_empty() {
         // Only one reader scans the database, independent of public traffic.
         let reader = db.try_clone().expect("dashboard reader");
-        std::thread::spawn(move || {
-            while !sender.is_closed() {
-                let data = snapshot(&reader, &projects);
-                if data.is_err() {
-                    eprintln!("dashboard query failed");
-                }
-                sender.send_replace(
-                    data.ok()
-                        .map(|value| axum::body::Bytes::from(value.to_string())),
-                );
-                std::thread::sleep(Duration::from_secs(60));
-            }
-        });
+        std::thread::spawn(move || refresh(reader, projects, sender));
     } else {
         sender.send_replace(Some(axum::body::Bytes::from_static(b"{}")));
     }
@@ -119,6 +125,7 @@ fn dashboard(db: &Connection, password: &str) -> Router {
             ([(header::CONTENT_SECURITY_POLICY, "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")],
              Html(include_str!("../dashboard/index.html")))
         }))
+        .route("/owl.svg", asset("image/svg+xml",include_str!("../dashboard/dist/owl.svg")))
         .route("/style.css", asset("text/css",include_str!("../dashboard/dist/style.css")))
         .route("/echarts.js", asset("text/javascript",include_str!("../dashboard/dist/echarts.min.js")))
         .route("/network.js", asset("text/javascript",include_str!("../dashboard/dist/network.js")))
@@ -160,6 +167,7 @@ async fn login_covers_page_assets_and_data() {
         "/api/reporting",
         "/app.js",
         "/network.js",
+        "/owl.svg",
         "/style.css",
         "/echarts.js",
     ] {
