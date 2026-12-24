@@ -21,10 +21,11 @@ fn snapshot(db: &Connection, projects: &Projects) -> duckdb::Result<Value> {
     let mut result = json!({});
     let mut query = db.prepare(
         "SELECT origin, json_extract_string(body, '$.blockedURL') AS source,
-                count(*) AS n, json_extract_string(body, '$.effectiveDirective') AS directive
+                count(*) AS n, json_extract_string(body, '$.effectiveDirective') AS directive,
+                floor(epoch(received_at)/3600)::BIGINT AS bucket
          FROM reports WHERE project_id = ? AND type = 'csp-violation'
            AND received_at >= current_timestamp - INTERVAL 24 HOURS
-         GROUP BY origin, source, directive ORDER BY n DESC, origin, source, directive",
+         GROUP BY origin, source, directive, bucket ORDER BY n DESC, origin, source, directive",
     )?;
     for (name, ids) in projects {
         let mut flows = Vec::new();
@@ -34,7 +35,8 @@ fn snapshot(db: &Connection, projects: &Projects) -> duckdb::Result<Value> {
                 let source: Option<String> = row.get(1)?;
                 let count: i64 = row.get(2)?;
                 let directive: Option<String> = row.get(3)?;
-                Ok(json!({"site": site, "source": source, "count": count, "directive": directive}))
+                let hour: i64 = row.get(4)?;
+                Ok(json!({"hour":hour,"site": site, "source": source, "count": count, "directive": directive}))
             })?;
             flows.extend(rows.collect::<duckdb::Result<Vec<_>>>()?);
         }
@@ -148,8 +150,18 @@ fn publishes_only_selected_recent_csp_counts() {
       INSERT INTO reports SELECT project_id,current_timestamp - INTERVAL 2 DAYS,type,age,origin,body FROM reports;
       INSERT INTO reports(project_id,origin,type,body) VALUES ('id1','https://shop.test','csp-violation','{"effectiveDirective":"img-src"}')"#).unwrap();
     let projects = Projects::from([("Shop".into(), vec!["id1".into()])]);
+    let mut result = snapshot(&db, &projects).unwrap();
+    for row in result["Shop"].as_array_mut().unwrap() {
+        assert!(
+            row.as_object_mut()
+                .unwrap()
+                .remove("hour")
+                .unwrap()
+                .is_i64()
+        );
+    }
     assert_eq!(
-        snapshot(&db, &projects).unwrap(),
+        result,
         json!({"Shop":[
           {"site":"https://shop.test","source":"inline","count":1,"directive":"script-src-elem"},
           {"site":"https://shop.test","source":null,"count":1,"directive":"img-src"}

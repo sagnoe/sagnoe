@@ -1,4 +1,5 @@
 export type Flow = {
+  hour?: number;
   site: string;
   source: string | null;
   count: number;

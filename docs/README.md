@@ -48,4 +48,4 @@ The dashboard is off by default. Set these variables on the collector. Keep them
 
 On Hetzner, put both values in `/var/lib/halt9000-keys/dashboard.env`. Use a root-owned file with mode `0600`. Quote the JSON with single quotes. Restart `halt9000.service`. On Kubernetes, inject the values from a Secret.
 
-Open the collector over HTTPS. Sign in as `admin`. This single login can see every selected project. The chart refreshes once a minute and counts policy reports over the last 24 hours. Select a site, type or source to see its connections. The collector discards page paths.
+Open the collector over HTTPS. Sign in as `admin`. This single login can see every selected project. The timeline refreshes once a minute. It groups the last 24 hours of reports by type and selects the latest hour with activity. Choose an hour or **Last 24 hours** to change the chart. Select a site, type or source to see its connections. The collector discards page paths.

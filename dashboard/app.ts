@@ -59,20 +59,92 @@ function totals(rows: Flow[], key: (row: Flow) => string) {
   return new Map([...sums].sort((a,b) => b[1] - a[1]));
 }
 
+const hourMs = 3600000;
+const clock = new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const palette: Record<string,string> = {
+  Scripts:"#9182ef", Styles:"#ee987a", Images:"#2abaad", Workers:"#e5b858",
+  Fonts:"#599de3", Connections:"#e484b7", Media:"#7cab54", Frames:"#ad7d56"
+};
+let selected: number | "latest" | "day" = "latest";
+let currentInterval: number | "day" = "day";
+function timeline(rows: Flow[]) {
+  const end = Math.floor(Date.now()/hourMs);
+  const buckets = Array.from({length:25},(_,i) => {
+    const hour = end-24+i;
+    const entries = rows.filter(row => row.hour === hour);
+    return {hour,entries, groups:totals(entries,typeId), n:entries.reduce((n,r)=>n+r.count,0)};
+  });
+  const latest = buckets.filter(b => b.n).at(-1)?.hour ?? end;
+  if (typeof selected === "number" && selected < end-24) selected = "latest";
+  const active = selected === "latest" ? latest : selected;
+  currentInterval = active;
+  const max = Math.max(1,...buckets.map(b=>b.n));
+  const types = [...totals(rows,typeId).keys()];
+  const color = (key:string) => palette[key.slice(5)] || "#929da9";
+  const time = (h:number) => clock.format(h === end-24 ? Date.now()-24*hourMs : h*hourMs);
+  const span = (h:number) => time(h)+" – "+(h === end ? "now" : time(h+1));
+  el("interval").textContent = active === "day" ? "Last 24 hours" : span(active);
+  el("latest").setAttribute("aria-pressed", String(selected === "latest"));
+  el("day").setAttribute("aria-pressed",String(selected === "day"));
+  el("legend").replaceChildren(...types.map(key=>{
+    const item = document.createElement("span");
+    item.className = "flex items-center gap-1.5";
+    const dot = document.createElement("i");
+    dot.className = "size-2 rounded-full";
+    dot.style.backgroundColor = color(key);
+    item.append(dot,key.slice(5));
+    return item;
+  }));
+  el("hours").replaceChildren(...buckets.map(({hour,groups,n},i)=>{
+    const button = document.createElement("button");
+    button.className = "min-w-0 flex-1 cursor-pointer rounded-md pt-1 hover:bg-violet-400/15 aria-pressed:bg-violet-400/15";
+    button.setAttribute("aria-pressed",String(hour === active));
+    button.title = [span(hour),describe(n,"report"), ...[...groups].map(([key,v])=>key.slice(5)+" "+number(v))].join(" · ");
+    button.setAttribute("aria-label",button.title);
+    const stack = document.createElement("span");
+    stack.className = "mx-auto flex h-16 w-4/5 flex-col-reverse overflow-hidden rounded-sm border-b border-slate-400/40";
+    for (const key of types) {
+      const value = groups.get(key);
+      if (!value) continue;
+      const segment = document.createElement("i");
+      segment.style.height = (100*value/max)+"%";
+      segment.style.backgroundColor = color(key);
+      segment.className = "min-h-px";
+      stack.append(segment);
+    }
+    const tick = document.createElement("span");
+    tick.className = "mt-1 block h-5 text-xs whitespace-nowrap text-slate-500 tabular-nums dark:text-slate-400";
+    if (i%3===0) tick.textContent = hour === end ? "Now" : time(hour);
+    button.append(stack,tick);
+    button.onclick = () => { selected = hour; clearDrill(); };
+    return button;
+  }));
+  return active === "day" ? rows : buckets.find(b=>b.hour===active)?.entries || [];
+}
+
+function clearDrill() {
+  source = ""; file = ""; resource = ""; expanded = false;
+  render();
+}
+el("day").onclick = () => { selected = "day"; clearDrill(); };
+el("latest").onclick = () => { selected = "latest"; clearDrill(); };
+
 function render() {
   const all = capture ?? (Object.hasOwn(projects, project.value) ? projects[project.value] : []);
   selectOptions(site, [...totals(all, row => row.site).keys()], "All sites");
   const files = !!capture && !!(site.value || source || resource || file);
   const targetId = (row: Flow) => destination(row).id + (files ? row.file!.path : "");
   el("rightHeading").textContent = files ? "File" : "Source";
-  const rows = all.filter(row => (!site.value || site.value === row.site) &&
+  const scoped = all.filter(row => !site.value || site.value === row.site);
+  const interval = capture ? scoped : timeline(scoped);
+  const rows = interval.filter(row =>
     (!source || destination(row).id === source) && (!file || targetId(row) === file) && (!resource || typeId(row) === resource));
   const types = totals(rows,typeId);
   const sites = totals(rows, row => row.site);
   const sources = totals(rows, targetId);
   const count = rows.reduce((sum,row) => sum + row.count, 0);
   el("total").textContent = describe(count, capture ? "resource response" : "policy report");
-  el("summary").textContent = describe(sites.size,"site") + "  ·  " + describe(types.size,"resource type") + "  ·  " + describe(sources.size,files ? "file" : "source");
+  el("summary").textContent = "";
   el("reset").hidden = !site.value && !source && !resource && !file;
   el("more").hidden = Math.max(sites.size, sources.size) <= 10;
   el("more").textContent = expanded ? "Show fewer" : "Show all";
@@ -80,7 +152,7 @@ function render() {
   showDetails(rows, count, types, sites);
   chart.clear();
   if (!count) {
-    chart.setOption({title:{text: project.value ? "No policy reports in the last 24 hours" : "No projects configured",
+    chart.setOption({title:{text: project.value ? "No reports in this interval" : "No projects configured",
       left:"center", top:"middle", textStyle:{color:"#8993a5", fontSize:18, fontWeight:"normal"}}});
     return;
   }
@@ -136,7 +208,7 @@ function render() {
     }
   }
   const size = Math.max(left.size,right.size,types.size) + (el("more").hidden || expanded ? 0 : 1);
-  el("chart").style.minHeight = size * 48 + "px";
+  el("chart").style.minHeight = size * 38 + "px";
   const height = el("chart").clientHeight;
   chart.resize();
   const inset = Math.max(12,(chart.getHeight() - Math.max(150,size*96))/2);
@@ -162,6 +234,7 @@ chart.on("click", event => {
   const from = d.source || d.name, to = d.target || d.name;
   if (from === "moreSites" || to === "moreSources") expanded = true;
   else {
+    if (!capture) selected = currentInterval;
     if (from.startsWith("type:")) resource = from;
     if (to.startsWith("type:")) resource = to;
     if (/^https?:/.test(from) || from === "Unknown page") site.value = from;
@@ -172,8 +245,8 @@ chart.on("click", event => {
   }
   render();
 });
-project.onchange = reset;
-site.onchange = () => { source = ""; file = ""; resource = ""; expanded = false; render(); };
+project.onchange = () => { selected = "latest"; reset(); };
+site.onchange = () => { selected = "latest"; clearDrill(); };
 el("reset").onclick = reset;
 el("more").onclick = () => { expanded = !expanded; render(); };
 dark.onchange = render;
@@ -211,7 +284,7 @@ function showDetails(rows: Flow[], count: number, types: Map<string,number>, sit
   el("period").hidden = !!capture;
   el("choose").hidden = !!capture;
   el("close").hidden = !capture;
-  el("workspace").hidden = !!capture;
+  el("project").hidden = !!capture;
   const details = el("details");
   details.replaceChildren();
   details.hidden = capture ? !file : !(source || resource || site.value);
