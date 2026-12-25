@@ -48,6 +48,12 @@ The dashboard is off by default. Set these variables on the collector. Keep them
 
 On Hetzner, put both values in `/var/lib/halt9000-keys/dashboard.env`. Use a root-owned file with mode `0600`. Quote the JSON with single quotes. Restart `halt9000.service`. On Kubernetes, inject the values from a Secret.
 
-Open the collector over HTTPS. Sign in as `admin`. This single login can see every selected project. The server updates its shared snapshot every five seconds. The refresh menu updates every chart together. Choose **Off**, **5 sec**, **1 min**, **5 min** or **15 min**. Your browser remembers the setting. Use the arrow to refresh now. Local files pause updates.
+Open the collector over HTTPS. Sign in as `admin`. This single login can see every selected project. The server updates its shared snapshot every five seconds. The refresh menu updates every chart together. Choose **Off**, **5 sec**, **1 min**, **5 min** or **15 min**. Your browser remembers the setting. Use the arrow to refresh now.
 
 The timeline groups the last 24 hours of reports by type and selects the latest hour with activity. The global range updates all four charts. The latest active hour uses five-minute bars. **Last 24 hours** uses hourly bars. Select a bar in the day view to inspect that hour. The flow chart lists every source. Select a site, type or source to see its connections. The two donuts show the shares by origin and resource type. Use the breadcrumbs to step back. The collector discards page paths.
+
+### Attempted resources
+
+By default, the collector stores only origins. To keep the attempted resource path for selected projects, set `CSP_PATH_PROJECTS=shop,checkout` in the same environment and restart the collector. Only enable this for sites where you can store paths. They may contain private identifiers.
+
+Select a site, type or source. The right column shows the attempted path when the browser supplied one. Select a path to see its origin. Credentials, queries and fragments are removed. A domain alone means no path was saved. Earlier reports cannot be backfilled. A policy report does not confirm a successful download.

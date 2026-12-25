@@ -36,7 +36,10 @@ struct Collector {
 }
 
 pub fn router(database: Connection, requests_per_second: NonZeroU32) -> Router {
-    let dashboard = crate::dashboard::routes(&database);
+    let dashboard = crate::dashboard::routes(
+        &database,
+        std::env::var("DASHBOARD_PASSWORD").ok().as_deref(),
+    );
     let database = Arc::new(Mutex::new(database));
     let (writes, queue) = mpsc::channel(MAX_PENDING_WRITES);
     let writer_db = database.clone();
@@ -259,6 +262,45 @@ async fn allow_cross_origin(mut response: Response) -> Response {
 mod tests {
     use super::*;
     use crate::tests::{item, trial_database};
+
+    #[test]
+    fn rejects_each_invalid_credential_independently() {
+        let key = "a".repeat(64);
+        for value in [
+            format!("Basic {key}"),
+            format!("Bearer {key}0"),
+            format!("Bearer {}", "Z".repeat(64)),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::AUTHORIZATION, value.parse().unwrap());
+            assert_eq!(bearer_key(&headers), Err(StatusCode::UNAUTHORIZED));
+        }
+        let mut headers = HeaderMap::new();
+        for _ in 0..2 {
+            headers.append(
+                header::AUTHORIZATION,
+                format!("Bearer {key}").parse().unwrap(),
+            );
+        }
+        assert_eq!(bearer_key(&headers), Err(StatusCode::UNAUTHORIZED));
+    }
+
+    #[tokio::test]
+    async fn closed_writer_and_full_queue_each_fail_readiness() {
+        let (writes, queue) = mpsc::channel(1);
+        let collector = Arc::new(Collector {
+            database: Arc::new(Mutex::new(trial_database())),
+            writes,
+            write_slots: Arc::new(Semaphore::new(1)),
+            probe_slot: Arc::new(Semaphore::new(1)),
+        });
+        let slot = collector.write_slots.clone().try_acquire_owned().unwrap();
+        assert!(!storage_ready(collector.clone()).await);
+        drop(slot);
+        assert!(storage_ready(collector.clone()).await);
+        drop(queue);
+        assert!(!storage_ready(collector).await);
+    }
 
     fn queue_write(
         writes: &mpsc::Sender<PendingWrite>,

@@ -85,13 +85,13 @@ fn keeps_only_allowed_fields_for_each_report_type() {
             json!({"type":"tcp.reset","blockedURL":"https://cdn.test","disposition":"report"}),
         ),
     ] {
-        let row = report::parse(item(kind), PROJECT_ORIGIN).unwrap();
+        let row = report::parse(item(kind), PROJECT_ORIGIN, false).unwrap();
         assert_eq!(row.kind, kind);
         assert_eq!(row.age, Some(0));
         assert_eq!(row.body.unwrap(), expected.to_string());
     }
     assert!(
-        report::parse(item("future-v2"), PROJECT_ORIGIN)
+        report::parse(item("future-v2"), PROJECT_ORIGIN, false)
             .unwrap()
             .body
             .is_none()
@@ -100,7 +100,7 @@ fn keeps_only_allowed_fields_for_each_report_type() {
 
 #[test]
 fn validates_envelope() {
-    let parse = |value| report::parse(value, PROJECT_ORIGIN);
+    let parse = |value| report::parse(value, PROJECT_ORIGIN, false);
     for kind in ["", "a b", "a/b", &"x".repeat(65)] {
         assert!(parse(item(kind)).is_none())
     }
@@ -120,7 +120,7 @@ fn validates_envelope() {
     }
     let mut envelope = item("crash");
     envelope["url"] = json!("http://shop.test");
-    assert!(report::parse(envelope, "http://shop.test").is_none());
+    assert!(report::parse(envelope, "http://shop.test", false).is_none());
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn strips_sensitive_resource_details_and_ignores_invalid_fields() {
             "statusCode": "private",
             "disposition": {"key": "secret"}
         });
-        let report = report::parse(envelope, PROJECT_ORIGIN).unwrap();
+        let report = report::parse(envelope, PROJECT_ORIGIN, false).unwrap();
         let expected_body = expected.map_or(json!({}), |url| json!({"blockedURL": url}));
         assert_eq!(report.body.unwrap(), expected_body.to_string(), "{raw}");
     }
@@ -452,4 +452,37 @@ async fn rejected_batches_also_count_toward_the_rate_limit() {
         send(&app, "[]".into(), MIME).await,
         StatusCode::TOO_MANY_REQUESTS
     );
+}
+
+#[test]
+fn resource_paths_are_opt_in_and_never_come_from_the_page_or_source_file() {
+    for (raw, expected) in [
+        (
+            "https://user:pass@cdn.test/assets/style.css?v=private#frag",
+            Some("/assets/style.css"),
+        ),
+        ("https://cdn.test", None),
+        ("https://cdn.test/", None),
+        ("inline", None),
+        ("data:text/plain,private", None),
+        ("chrome-extension://private/a.js", None),
+    ] {
+        let legacy = json!({"csp-report": {
+            "document-uri": "https://shop.test/private",
+            "source-file": "https://shop.test/private.js",
+            "effective-directive": "style-src-elem",
+            "blocked-uri": raw
+        }});
+        let envelope = report::legacy_csp(legacy).unwrap();
+        for enabled in [false, true] {
+            let report = report::parse(envelope.clone(), PROJECT_ORIGIN, enabled).unwrap();
+            let body = report.body.unwrap();
+            assert!(!body.contains("private") && !body.contains("pass") && !body.contains("frag"));
+            let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(
+                parsed["resourcePath"].as_str(),
+                if enabled { expected } else { None }
+            );
+        }
+    }
 }

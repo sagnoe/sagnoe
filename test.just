@@ -10,7 +10,7 @@ _format:
     cargo fmt --manifest-path e2e/Cargo.toml -- --check
 
 # Warn above 3/15/5 and fail above 5/25/8 for nesting, cognitive complexity and arguments.
-readability:
+readability: _tls
     #!/bin/sh
     set -eu
     export CARGO_TARGET_DIR="$PWD/target"
@@ -65,6 +65,9 @@ e2e browser="both" filter="": _build
     for browser do
         (
             if [ "$browser" = firefox ] && [ -n "${FIREFOX_BIN:-}" ]; then export BROWSER_BIN="$FIREFOX_BIN"; fi
+            if [ "$browser" = chrome ] && command -v chromium >/dev/null; then
+                export BROWSER_BIN="$(command -v chromium)"
+            fi
             BROWSER="$browser" {{suite}} reports -- --test-threads=1 "$filter"
         ) || status=1
     done

@@ -18,7 +18,7 @@ pub struct Report {
     pub body: Option<String>,
 }
 
-pub fn parse(value: Value, project_origin: &str) -> Option<Report> {
+pub fn parse(value: Value, project_origin: &str, keep_path: bool) -> Option<Report> {
     let envelope: Envelope = serde_json::from_value(value).ok()?;
     let url = Url::parse(&envelope.url).ok()?;
     let origin = url.origin().ascii_serialization();
@@ -33,7 +33,7 @@ pub fn parse(value: Value, project_origin: &str) -> Option<Report> {
     let age = envelope.age.map(i64::try_from).transpose().ok()?;
     Some(Report {
         origin,
-        body: sanitize_body(&envelope.kind, &envelope.body),
+        body: sanitize_body(&envelope.kind, &envelope.body, keep_path),
         kind: envelope.kind,
         age,
     })
@@ -67,7 +67,7 @@ fn is_token(value: &str) -> bool {
 
 // Unknown report types keep their metadata with a NULL body. Known types can
 // produce an empty object when none of their fields pass validation.
-fn sanitize_body(kind: &str, body: &Map<String, Value>) -> Option<String> {
+fn sanitize_body(kind: &str, body: &Map<String, Value>, keep_path: bool) -> Option<String> {
     let allowed_fields: &[&str] = match kind {
         "csp-violation" => &[
             "effectiveDirective",
@@ -108,6 +108,15 @@ fn sanitize_body(kind: &str, body: &Map<String, Value>) -> Option<String> {
             clean.insert(field.into(), safe_value);
         }
     }
+    if keep_path && kind == "csp-violation" {
+        if let Some(path) = body
+            .get("blockedURL")
+            .and_then(Value::as_str)
+            .and_then(resource_path)
+        {
+            clean.insert("resourcePath".into(), Value::String(path));
+        }
+    }
     Some(Value::Object(clean).to_string())
 }
 
@@ -145,4 +154,14 @@ fn sanitize_resource(resource: &str) -> Option<String> {
         | "about" => Some(url.scheme().into()),
         _ => None,
     }
+}
+
+// Only the attempted resource may include a path. Page and sourceFile stay origin-only.
+fn resource_path(raw: &str) -> Option<String> {
+    let url = Url::parse(raw).ok()?;
+    // A browser can redact a cross-origin URL to just the origin. Do not invent "/".
+    if !matches!(url.scheme(), "http" | "https" | "ws" | "wss") || url.path() == "/" {
+        return None;
+    }
+    Some(url.path().to_owned())
 }

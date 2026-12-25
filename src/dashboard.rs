@@ -22,10 +22,11 @@ fn snapshot(db: &Connection, projects: &Projects) -> duckdb::Result<Value> {
     let mut query = db.prepare(
         "SELECT origin, json_extract_string(body, '$.blockedURL') AS source,
                 count(*) AS n, json_extract_string(body, '$.effectiveDirective') AS directive,
-                floor(epoch(received_at)/300)::BIGINT AS bucket
+                floor(epoch(received_at)/300)::BIGINT AS bucket,
+                json_extract_string(body, '$.resourcePath') AS resource_path
          FROM reports WHERE project_id = ? AND type = 'csp-violation'
            AND epoch(received_at) >= epoch(current_timestamp) - 86400
-         GROUP BY origin, source, directive, bucket ORDER BY n DESC, origin, source, directive",
+         GROUP BY origin, source, directive, bucket, resource_path ORDER BY n DESC, origin, source, directive",
     )?;
     for (name, ids) in projects {
         let mut flows = Vec::new();
@@ -36,7 +37,8 @@ fn snapshot(db: &Connection, projects: &Projects) -> duckdb::Result<Value> {
                 let count: i64 = row.get(2)?;
                 let directive: Option<String> = row.get(3)?;
                 let bucket: i64 = row.get(4)?;
-                Ok(json!({"bucket":bucket,"site": site, "source": source, "count": count, "directive": directive}))
+                let path: Option<String> = row.get(5)?;
+                Ok(json!({"path":path,"bucket":bucket,"site": site, "source": source, "count": count, "directive": directive}))
             })?;
             flows.extend(rows.collect::<duckdb::Result<Vec<_>>>()?);
         }
@@ -79,14 +81,14 @@ async fn authorize(
     response
 }
 
-pub fn routes(db: &Connection) -> Router {
-    let Ok(password) = std::env::var("DASHBOARD_PASSWORD") else {
+pub fn routes(db: &Connection, password: Option<&str>) -> Router {
+    let Some(password) = password else {
         return Router::new();
     };
     if password.len() < 24 {
         return Router::new();
     }
-    dashboard(db, &password)
+    dashboard(db, password)
 }
 
 fn refresh(
@@ -130,7 +132,6 @@ fn dashboard(db: &Connection, password: &str) -> Router {
         .route("/owl.svg", asset("image/svg+xml",include_str!("../dashboard/dist/owl.svg")))
         .route("/style.css", asset("text/css",include_str!("../dashboard/dist/style.css")))
         .route("/echarts.js", asset("text/javascript",include_str!("../dashboard/dist/echarts.min.js")))
-        .route("/network.js", asset("text/javascript",include_str!("../dashboard/dist/network.js")))
         .route("/app.js", asset("text/javascript",include_str!("../dashboard/dist/app.js")))
         .route("/api/reporting", get(move || async move {
             let data = latest.borrow().clone().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
@@ -146,7 +147,7 @@ fn publishes_only_selected_recent_csp_counts() {
         .unwrap();
     db.execute_batch(r#"INSERT INTO projects VALUES ('id1','*'),('private','*');
       INSERT INTO reports(project_id, origin, type, body)
-      SELECT id,'https://shop.test','csp-violation','{"effectiveDirective":"script-src-elem","blockedURL":"inline","sourceFile":"secret"}' FROM projects;
+      SELECT id,'https://shop.test','csp-violation','{"effectiveDirective":"script-src-elem","blockedURL":"https://cdn.test","sourceFile":"secret","resourcePath":"/main.js"}' FROM projects;
       INSERT INTO reports SELECT project_id,to_timestamp(epoch(current_timestamp) - 172800),type,age,origin,body FROM reports;
       INSERT INTO reports(project_id,origin,type,body) VALUES ('id1','https://shop.test','csp-violation','{"effectiveDirective":"img-src"}')"#).unwrap();
     let projects = Projects::from([("Shop".into(), vec!["id1".into()])]);
@@ -163,8 +164,8 @@ fn publishes_only_selected_recent_csp_counts() {
     assert_eq!(
         result,
         json!({"Shop":[
-          {"site":"https://shop.test","source":"inline","count":1,"directive":"script-src-elem"},
-          {"site":"https://shop.test","source":null,"count":1,"directive":"img-src"}
+          {"site":"https://shop.test","source":"https://cdn.test","path":"/main.js","count":1,"directive":"script-src-elem"},
+          {"site":"https://shop.test","source":null,"path":null,"count":1,"directive":"img-src"}
         ]})
     );
 }
@@ -173,12 +174,22 @@ fn publishes_only_selected_recent_csp_counts() {
 async fn login_covers_page_assets_and_data() {
     use tower::ServiceExt;
     let db = Connection::open_in_memory().unwrap();
-    let app = dashboard(&db, "test-password");
+    for password in [None, Some("short")] {
+        let req = Request::builder()
+            .uri("/")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(
+            routes(&db, password).oneshot(req).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+    let password = "a".repeat(24);
+    let app = routes(&db, Some(&password));
     for path in [
         "/",
         "/api/reporting",
         "/app.js",
-        "/network.js",
         "/owl.svg",
         "/style.css",
         "/echarts.js",
@@ -193,7 +204,7 @@ async fn login_covers_page_assets_and_data() {
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
             assert!(response.headers().contains_key(header::WWW_AUTHENTICATE));
         }
-        let auth = format!("Basic {}", STANDARD.encode("admin:test-password"));
+        let auth = format!("Basic {}", STANDARD.encode(format!("admin:{password}")));
         let req = Request::builder()
             .uri(path)
             .header(header::AUTHORIZATION, auth)
@@ -206,4 +217,18 @@ async fn login_covers_page_assets_and_data() {
             "private, no-store"
         );
     }
+}
+
+#[tokio::test]
+async fn reader_publishes_a_snapshot() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(include_str!("../tables/schema.sql"))
+        .unwrap();
+    let (sender, mut receiver) = tokio::sync::watch::channel(None);
+    std::thread::spawn(move || refresh(db, Projects::new(), sender));
+    tokio::time::timeout(Duration::from_secs(2), receiver.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(receiver.borrow().as_deref(), Some(&b"{}"[..]));
 }

@@ -74,6 +74,7 @@ pub fn store(
             .appender_with_columns("reports", &["project_id", "type", "age", "origin", "body"])?;
         // Never reuse an access check across credentials or transactions.
         let mut origins = HashMap::new();
+        let paths = std::env::var("CSP_PATH_PROJECTS").unwrap_or_default();
         for request in &mut requests {
             let id = request.project_id.as_str();
             let key = request.test_key.as_deref();
@@ -85,9 +86,12 @@ pub fn store(
                 outcomes.push(BatchOutcome::UnknownProject);
                 continue;
             };
+            let keep_path = paths
+                .split(',')
+                .any(|project| !id.is_empty() && project.trim() == id);
             let mut stored = 0;
             for item in request.items.drain(..) {
-                if let Some(report) = report::parse(item, origin) {
+                if let Some(report) = report::parse(item, origin, keep_path) {
                     batch.append_row(params![
                         id,
                         report.kind,

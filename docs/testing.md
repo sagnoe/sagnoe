@@ -78,17 +78,11 @@ Content-Security-Policy-Report-Only: default-src 'none'; report-uri https://repo
 
 Chrome can attach the key to `report-uri` requests. Its background `report-to` uploads skip the header rule. In **DevTools → Network**, look for a `POST` with status `204`. A missing, invalid or expired key returns `401`.
 
-> **Privacy** — Chrome can send full URLs before Nö! strips paths and queries. Use `https://*` only for a deliberate all-site test. Turn off both rules and restore site access when you finish. Expiry stops storage. It does not turn off Chrome or delete saved reports.
+> **Privacy** — Chrome can send full URLs before Nö! removes credentials, queries and fragments. Use `https://*` only for a deliberate all-site test. Turn off both rules and restore site access when you finish. Expiry stops storage. It does not turn off Chrome or delete saved reports.
 
-## See which files responded
+## Read the chart
 
-The chart counts browser reports. A site and a source can have the same name when the site requests its own files. Select a site, type or source to narrow the chart. The collector stores origins, so it cannot recover earlier file paths.
-
-To check individual files in Chrome, open **DevTools → Network** and reload the page. [Export a sanitized network archive](https://developer.chrome.com/docs/devtools/network/reference/#save-as-har). In Nö!, select a site, choose **Inspect a local .har file** below the flow chart and select the `.har` file.
-
-The chart now shows responses in that capture. Select a site, resource type or domain. The right column now shows individual file paths. Select a file to see its full origin, path and response code. A `200` means a successful response. A `304` means the browser can reuse a cached response. Neither confirms that a script ran. Entries without an identifiable page appear under **Unknown page**.
-
-The archive stays in the tab. Nö! hides query strings and fragments. Paths can still contain private information. Choose **Close local capture** to return to live reports.
+The chart counts browser reports. A site and a source can have the same name when the site requests its own files. Select a site, type or source to narrow the chart. [Enable attempted resource paths](README.md#attempted-resources) for new reports. Browsers often hide paths for resources on other origins. Existing reports retain only the data collected at the time.
 
 ## Run the browser tests
 

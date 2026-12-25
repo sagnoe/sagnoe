@@ -1,5 +1,3 @@
-import { readNetwork } from "./network.js";
-let capture;
 const colors = { site: "#8797b5", external: "#f3745f", internal: "#24b59e", other: "#98a2b3" };
 const el = (id) => document.getElementById(id);
 const project = el("project");
@@ -12,7 +10,7 @@ const label = (name) => name.replace(/^https:\/\//, "");
 let projects = {};
 let source = "";
 let resource = "";
-let file = "";
+let attempted = "";
 const categories = {
     "script-src": "Scripts", "script-src-elem": "Scripts", "script-src-attr": "Scripts",
     "style-src": "Styles", "style-src-elem": "Styles", "style-src-attr": "Styles",
@@ -22,8 +20,6 @@ const categories = {
     "frame-ancestors": "Embedding", "base-uri": "Base URLs"
 };
 function typeId(row) {
-    if (row.file)
-        return "type:" + row.file.type;
     const key = row.directive || "Other";
     return "type:" + (Object.hasOwn(categories, key) ? categories[key] : "Other");
 }
@@ -79,7 +75,7 @@ function share(value, total) {
 }
 function showTip(name, value, total, groups) {
     el("tipLabel").textContent = name;
-    el("tipCount").textContent = describe(value, capture ? "response" : "report");
+    el("tipCount").textContent = describe(value, "report");
     el("tipShare").textContent = share(value, total) + (" of selection");
     const list = el("tipRows");
     list.replaceChildren();
@@ -166,9 +162,7 @@ function timeline(rows) {
     return entries;
 }
 function clearDrill() {
-    source = "";
-    file = "";
-    resource = "";
+    attempted = source = resource = "";
     render();
 }
 el("day").onclick = () => { selected = "day"; render(); };
@@ -237,24 +231,27 @@ for (const view of [chart, rings.origins, rings.types]) {
 }
 function render() {
     hideTip();
-    const all = capture ?? (Object.hasOwn(projects, project.value) ? projects[project.value] : []);
+    const all = (Object.hasOwn(projects, project.value) ? projects[project.value] : []);
     selectOptions(site, [...totals(all, row => row.site).keys()], "All sites");
-    const files = !!capture && !!(site.value || source || resource || file);
-    const targetId = (row) => destination(row).id + (files ? row.file.path : "");
-    el("rightHeading").textContent = files ? "File" : "Source";
+    const detail = Boolean(site.value || source || resource || attempted);
+    const targetId = (row) => destination(row).id + (detail && row.path ? row.path : "");
+    el("rightHeading").textContent = detail ? "Attempted resource" : "Source";
+    el("pathNote").hidden = !detail;
+    el("pathNote").textContent = attempted
+        ? "Attempted " + attempted.slice(attempted.indexOf(":") + 1)
+        : "A path appears only when the browser reported one. A report does not confirm a download.";
     const scoped = all.filter(row => !site.value || site.value === row.site);
-    const filtered = scoped.filter(row => (!source || destination(row).id === source) && (!file || targetId(row) === file) && (!resource || typeId(row) === resource));
-    const rows = capture ? filtered : timeline(filtered);
+    const filtered = scoped.filter(row => (!source || destination(row).id === source) && (!attempted || targetId(row) === attempted) && (!resource || typeId(row) === resource));
+    const rows = timeline(filtered);
     distribution("origins", rows);
     distribution("types", rows);
     const types = totals(rows, typeId);
     const sites = totals(rows, row => row.site);
     const sources = totals(rows, targetId);
     const count = rows.reduce((sum, row) => sum + row.count, 0);
-    el("total").textContent = describe(count, capture ? "resource response" : "policy report");
+    el("total").textContent = describe(count, "policy report");
     el("summary").textContent = "";
     breadcrumbs();
-    showDetails(rows, count, types, sites);
     chart.clear();
     if (!count) {
         el("chart").style.minHeight = "0px";
@@ -274,12 +271,14 @@ function render() {
             add(id, isSite ? id : id.slice(id.indexOf(":") + 1), n, colors[kind]);
         }
         function add(id, title, n, color) {
-            const path = files && !isSite ? new URL(title).pathname : "";
+            const url = detail && !isSite && /^(https?|wss?):/.test(title) ? new URL(title) : null;
+            const path = url && url.pathname !== "/" ? url.pathname : "";
             const text = path || label(title);
-            names.set(id, label(title));
+            const full = url && !path ? label(title) + " (origin only)" : label(title);
+            names.set(id, full);
             counts.set(id, n);
             const max = Math.floor((width - 34 - number(n).length * 8) / 7.6);
-            const short = text.length <= max ? text : path ? "…" + path.slice(1 - max) : text.slice(0, Math.max(3, max - 9)) + "…" + text.slice(-8);
+            const short = text.length <= max ? text : path ? "…" + text.slice(1 - max) : text.slice(0, Math.max(3, max - 9)) + "…" + text.slice(-8);
             nodes.push({ name: id, depth: isSite ? 0 : 2, itemStyle: { color, borderRadius: 3 },
                 label: { position: isSite ? "left" : "right", distance: 14,
                     formatter: isSite ? short + "   {n|" + number(n) + "}" : "{n|" + number(n) + "}   " + short } });
@@ -336,9 +335,9 @@ function render() {
     });
 }
 function breadcrumbs() {
-    project.hidden = !!capture || project.options.length <= 1;
+    project.hidden = project.options.length <= 1;
     el("projectHome").hidden = !project.hidden;
-    el("projectHome").textContent = capture ? "Local capture" : project.value || "Nö!";
+    el("projectHome").textContent = project.value || "Nö!";
     const trail = el("trail");
     trail.replaceChildren();
     function crumb(name, clear) {
@@ -353,14 +352,14 @@ function breadcrumbs() {
         trail.append(slash, part);
     }
     if (resource)
-        crumb(resource.slice(5), () => { resource = source = file = ""; });
+        crumb(resource.slice(5), () => { resource = source = attempted = ""; });
     if (source)
-        crumb(label(source.slice(source.indexOf(":") + 1)), () => { source = file = ""; });
-    if (file)
-        crumb(new URL(file.slice(file.indexOf(":") + 1)).pathname, () => { file = ""; });
+        crumb(label(source.slice(source.indexOf(":") + 1)), () => { source = attempted = ""; });
+    if (attempted)
+        crumb(new URL(attempted.slice(attempted.indexOf(":") + 1)).pathname, () => { attempted = ""; });
 }
 el("projectHome").onclick = reset;
-function reset() { site.value = ""; source = ""; file = ""; resource = ""; render(); }
+function reset() { site.value = ""; attempted = source = resource = ""; render(); }
 chart.on("click", event => {
     const d = event.data;
     const from = d.source || d.name, to = d.target || d.name;
@@ -368,13 +367,13 @@ chart.on("click", event => {
         resource = from;
     if (to.startsWith("type:"))
         resource = to;
-    if (/^https?:/.test(from) || from === "Unknown page")
+    if (from.startsWith("https://"))
         site.value = from;
     if (/^(external|internal|other):/.test(to)) {
-        if (capture && el("rightHeading").textContent === "File")
-            file = to;
-        else
-            source = to;
+        const title = to.slice(to.indexOf(":") + 1);
+        const url = /^(https?|wss?):/.test(title) ? new URL(title) : null;
+        source = url ? to.slice(0, to.indexOf(":") + 1) + url.origin : to;
+        attempted = url && url.pathname !== "/" ? to : "";
     }
     render();
 });
@@ -394,7 +393,7 @@ try {
 catch { /* Storage can be disabled. */ }
 function schedule() {
     clearTimeout(timer);
-    if (!capture && Number(auto.value) > 0)
+    if (Number(auto.value) > 0)
         timer = window.setTimeout(refresh, Number(auto.value) * 1000);
 }
 auto.onchange = () => {
@@ -406,7 +405,7 @@ auto.onchange = () => {
 };
 manual.onclick = refresh;
 async function refresh() {
-    if (manual.disabled || capture)
+    if (manual.disabled)
         return;
     manual.disabled = true;
     clearTimeout(timer);
@@ -423,8 +422,7 @@ async function refresh() {
             throw Error();
         projects = await response.json();
         selectOptions(project, Object.keys(projects));
-        if (!capture)
-            render();
+        render();
         manual.title = "Refresh now · Last checked " + new Date().toLocaleTimeString();
     }
     catch {
@@ -435,71 +433,5 @@ async function refresh() {
         schedule();
     }
 }
-const picker = el("network");
-picker.onchange = async () => {
-    const file = picker.files?.[0];
-    if (!file)
-        return;
-    picker.value = "";
-    try {
-        const rows = readNetwork(await file.text());
-        if (!rows.length)
-            throw Error();
-        capture = rows;
-        clearTimeout(timer);
-        reset();
-    }
-    catch {
-        el("summary").textContent = "Choose a network archive with successful responses.";
-    }
-};
-el("close").onclick = () => { capture = undefined; reset(); void refresh(); };
-function showDetails(rows, count, types, sites) {
-    el("refreshControls").hidden = !!capture;
-    el("history").hidden = !!capture;
-    el("period").hidden = !!capture;
-    el("close").hidden = !capture;
-    const details = el("details");
-    details.replaceChildren();
-    details.hidden = capture ? !file : !(source || resource || site.value);
-    if (details.hidden || !rows.length)
-        return;
-    const heading = document.createElement("h2");
-    heading.className = "text-lg font-semibold";
-    const name = sites.size === 1 ? label(rows[0].site) : describe(sites.size, "site");
-    const type = types.size === 1 ? typeId(rows[0]).slice(5).toLowerCase() : "resources";
-    const own = rows.every(row => row.site === row.source);
-    heading.textContent = capture ? "Response details"
-        : name + " · " + type + (own ? " from the same site" : "");
-    const note = document.createElement("p");
-    note.className = "mt-1 mb-4 text-sm text-slate-500 dark:text-slate-400";
-    note.textContent = capture
-        ? "Successful responses and cache checks. Paths exclude query strings. Files stay in this tab."
-        : describe(count, "policy report") + ". Reports omit file paths and cannot confirm downloads.";
-    details.append(heading, note);
-    if (!capture) {
-        const inspect = document.createElement("button");
-        inspect.className = "text-sm font-medium underline underline-offset-4";
-        inspect.textContent = "Inspect a local .har file";
-        inspect.onclick = () => picker.click();
-        details.append(inspect);
-        return;
-    }
-    const list = document.createElement("ul");
-    list.className = "max-h-80 overflow-auto divide-y divide-black/5 dark:divide-white/10";
-    const files = totals(rows, row => JSON.stringify([row.file?.status, row.file?.type, row.source + row.file.path]));
-    for (const [key, n] of files) {
-        const [status, kind, path] = JSON.parse(key);
-        const item = document.createElement("li");
-        item.className = "flex gap-4 py-2 text-sm";
-        for (const value of [String(status), kind, path, n > 1 ? "×" + number(n) : ""]) {
-            const field = document.createElement("span");
-            field.className = "first:text-teal-600 dark:first:text-teal-400 nth-2:w-28 nth-3:flex-1 nth-3:break-all nth-3:font-mono";
-            field.textContent = value;
-            item.append(field);
-        }
-        list.append(item);
-    }
-    details.append(list);
-}
 void refresh();
+export {};
