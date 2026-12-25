@@ -324,6 +324,17 @@ mod tests {
         result
     }
 
+    fn drain_and_stop(db: Arc<Mutex<Connection>>, queue: mpsc::Receiver<PendingWrite>) {
+        let (done, stopped) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            write_batches(db, queue);
+            done.send(()).unwrap();
+        });
+        stopped
+            .recv_timeout(Duration::from_secs(5))
+            .expect("writer must stop after draining a closed queue");
+    }
+
     #[test]
     fn queued_requests_share_a_commit_but_keep_their_own_access_and_outcomes() {
         let db = Arc::new(Mutex::new(trial_database()));
@@ -341,7 +352,7 @@ mod tests {
 
         // Prefill the channel to exercise one group without timing assumptions.
         drop(writes);
-        write_batches(db.clone(), queue);
+        drain_and_stop(db.clone(), queue);
         assert_eq!(slots.available_permits(), 6);
         assert_eq!(normal.blocking_recv().unwrap(), BatchOutcome::Stored(2));
         assert_eq!(trial.blocking_recv().unwrap(), BatchOutcome::Stored(1));
@@ -376,7 +387,7 @@ mod tests {
         let first = queue_write(&writes, &slots, "demo", None, vec![item("crash")]);
         let second = queue_write(&writes, &slots, "demo", None, vec![item("crash")]);
         drop(writes);
-        write_batches(db.clone(), queue);
+        drain_and_stop(db.clone(), queue);
         assert!(first.blocking_recv().is_err());
         assert!(second.blocking_recv().is_err());
         assert_eq!(slots.available_permits(), 2);
