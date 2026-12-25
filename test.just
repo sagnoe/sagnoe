@@ -65,8 +65,13 @@ e2e browser="both" filter="": _build
     for browser do
         (
             if [ "$browser" = firefox ] && [ -n "${FIREFOX_BIN:-}" ]; then export BROWSER_BIN="$FIREFOX_BIN"; fi
-            if [ "$browser" = chrome ] && command -v chromium >/dev/null; then
-                export BROWSER_BIN="$(command -v chromium)"
+            if [ "$browser" = chrome ]; then
+                if [ -n "${CHROME_DRIVER_DIR:-}" ]; then
+                    export PATH="$CHROME_DRIVER_DIR:$PATH"
+                    export BROWSER_BIN="${CHROME_BIN:?Set CHROME_BIN with CHROME_DRIVER_DIR}"
+                elif command -v chromium >/dev/null; then
+                    export BROWSER_BIN="$(command -v chromium)"
+                fi
             fi
             BROWSER="$browser" {{suite}} reports -- --test-threads=1 "$filter"
         ) || status=1

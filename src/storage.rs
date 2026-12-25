@@ -62,6 +62,18 @@ fn project_origin(
     }
 }
 
+fn paths_enabled(projects: &str, id: &str) -> bool {
+    !id.is_empty() && projects.split(',').any(|project| project.trim() == id)
+}
+
+#[test]
+fn resource_paths_require_explicit_project_membership() {
+    assert!(paths_enabled("shop, blog", "blog"));
+    assert!(!paths_enabled("shop, blog", "sho"));
+    assert!(!paths_enabled("", "shop"));
+    assert!(!paths_enabled("", ""));
+}
+
 // One transaction per group, one outcome per request in queue order.
 pub fn store(
     database: &mut Connection,
@@ -86,9 +98,7 @@ pub fn store(
                 outcomes.push(BatchOutcome::UnknownProject);
                 continue;
             };
-            let keep_path = paths
-                .split(',')
-                .any(|project| !id.is_empty() && project.trim() == id);
+            let keep_path = paths_enabled(&paths, id);
             let mut stored = 0;
             for item in request.items.drain(..) {
                 if let Some(report) = report::parse(item, origin, keep_path) {

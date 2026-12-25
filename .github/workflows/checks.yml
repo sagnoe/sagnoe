@@ -52,7 +52,15 @@ jobs:
         with:
           key: browsers-${{ matrix.runtime }}
       - name: Run both browsers against the installed collector
-        run: nix develop -c just test runtime ${{ matrix.runtime }}
+        run: |
+          # Keep the runner's matching browser and driver together across nix develop.
+          export CHROME_BIN="$(command -v google-chrome)"
+          export CHROME_DRIVER_DIR="$RUNNER_TEMP/chrome-driver"
+          mkdir -p "$CHROME_DRIVER_DIR"
+          ln -s "$(command -v chromedriver)" "$CHROME_DRIVER_DIR/chromedriver"
+          "$CHROME_BIN" --version
+          "$CHROME_DRIVER_DIR/chromedriver" --version
+          nix develop -c just test runtime ${{ matrix.runtime }}
 
   check:
     needs: revisions
