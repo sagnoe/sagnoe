@@ -36,8 +36,12 @@ struct Collector {
 }
 
 pub fn router(database: Connection, requests_per_second: NonZeroU32) -> Router {
+    let users = std::env::var_os("DASHBOARD_USERS");
     let dashboard = crate::dashboard::routes(
         &database,
+        users
+            .as_ref()
+            .map(|value| value.to_str().unwrap_or_default()),
         std::env::var("DASHBOARD_PASSWORD").ok().as_deref(),
     );
     let database = Arc::new(Mutex::new(database));

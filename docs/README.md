@@ -41,14 +41,32 @@ Nö! uses the TCP peer address and ignores forwarded headers. Preserve source IP
 
 ## Reporting
 
-The dashboard is off by default. Set these variables on the collector. Keep them out of Git.
+The dashboard is off by default. Use HTTPS. Keep login details out of Git.
 
-- `DASHBOARD_PASSWORD` holds a unique random password of at least 24 characters.
-- `DASHBOARD_PROJECTS` maps each display name to the project IDs it can show. For example, use `{"Store":["shop","checkout"]}`.
+### Separate logins
 
-On Hetzner, put both values in `/var/lib/halt9000-keys/dashboard.env`. Use a root-owned file with mode `0600`. Quote the JSON with single quotes. Restart `halt9000.service`. On Kubernetes, inject the values from a Secret.
+Set `DASHBOARD_USERS` to a JSON array. Replace both password placeholders with different random passwords of at least 24 characters.
 
-Open the collector over HTTPS. Sign in as `admin`. This single login can see every selected project. The server updates its shared snapshot every five seconds. The refresh menu updates every chart together. Choose **Off**, **5 sec**, **1 min**, **5 min** or **15 min**. Your browser remembers the setting. Use the arrow to refresh now.
+```json
+[
+  {"username":"alex","password":"<first password>","projects":{"Store":["shop","checkout"]}},
+  {"username":"bea","password":"<second password>","projects":{"News":["news"]}}
+]
+```
+
+Alex sees only the store. Bea sees only the news site. Each ID must belong to just one account. Use separate collector projects for separate owners. All sites in a single collector project share the same access.
+
+The server builds a private snapshot for each login every five seconds. The API returns only that snapshot. While `DASHBOARD_USERS` is set, the old admin login is disabled. Invalid JSON, duplicate users, duplicate passwords or repeated project IDs disable the dashboard. Use an empty array to disable all accounts.
+
+On Hetzner, put the JSON on one line in `/var/lib/halt9000-keys/dashboard.env`. Use a root-owned file with mode `0600`. Quote the JSON with single quotes. Restart `halt9000.service`. On Kubernetes, inject the variable from a Secret and restart the collector pods. Remove old shared credentials when switching to separate logins.
+
+### Single login
+
+If `DASHBOARD_USERS` is unset, use `DASHBOARD_PASSWORD` for the `admin` password and `DASHBOARD_PROJECTS` for the project map, such as `{"Store":["shop","checkout"]}`. Use a random password of at least 24 characters.
+
+### Explore reports
+
+The refresh menu updates every chart together. Choose **Off**, **5 sec**, **1 min**, **5 min** or **15 min**. Your browser remembers the setting. Use the arrow to refresh now.
 
 The timeline groups the last 24 hours of reports by type and selects the latest hour with activity. The global range updates all four charts. The latest active hour uses five-minute bars. **Last 24 hours** uses hourly bars. Select a bar in the day view to inspect that hour. The flow chart lists every source. Select a site, type or source to see its connections. The two donuts show the shares by origin and resource type. Use the breadcrumbs to step back. The collector discards page paths.
 

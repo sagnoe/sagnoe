@@ -42,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY --from=build /deps/libduckdb.so /usr/lib/
 COPY --from=build /deps/duckdb /deps/duckpack /deps/halt9000 /usr/local/bin/
-COPY duckpack.toml runtime/kubernetes/init.sh ./
+COPY duckpack.toml runtime/apply-schema.sh runtime/kubernetes/init.sh ./
 COPY tables/schema.sql tables/
 ENV DB=/data/collector.duckdb HOME=/tmp
 USER 10001:10001

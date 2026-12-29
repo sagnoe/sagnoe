@@ -9,3 +9,4 @@
 
 !dashboard/dist/**
 !dashboard/index.html
+!runtime/apply-schema.sh

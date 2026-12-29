@@ -10,6 +10,7 @@ CREATE TABLE report_tests (
 );
 
 CREATE TABLE reports (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     project_id VARCHAR NOT NULL REFERENCES projects(id),
     received_at TIMESTAMPTZ NOT NULL DEFAULT current_timestamp,
     type VARCHAR NOT NULL,

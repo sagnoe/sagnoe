@@ -19,7 +19,7 @@ pub fn open(path: &str) -> Result<Connection> {
 pub fn check_schema(database: &Connection) -> Result<()> {
     database.prepare("SELECT id, site_origin FROM projects")?;
     database.prepare("SELECT project_id, key_hash, expires_at FROM report_tests")?;
-    database.prepare("SELECT project_id, type, age, origin, body FROM reports")?;
+    database.prepare("SELECT id, received_at, project_id, type, age, origin, body FROM reports")?;
     Ok(())
 }
 

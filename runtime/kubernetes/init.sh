@@ -2,7 +2,7 @@
 # Run once per pod, before the collector takes the DuckDB file lock.
 set -eu
 : "${DB:?}" "${PROJECT_ID:?}" "${SITE_ORIGIN:?}"
-duckpack apply --project-dir /app --db "$DB" --auto-approve
+/bin/sh /app/apply-schema.sh /app
 
 # Read values as data. Do not silently change the owner of an existing project.
 duckdb -batch -bail "$DB" <<'SQL'

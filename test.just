@@ -36,8 +36,9 @@ schema:
     "$out/bin/duckpack" --version | grep -F 'DuckDB engine: v2.'
     "$cli/bin/duckdb" -version | grep '^v2\.'
     for pass in 1 2; do
-        "$out/bin/duckpack" apply --db "$tmp/schema.duckdb" --auto-approve
+        PATH="$cli/bin:$out/bin:$PATH" DB="$tmp/schema.duckdb" sh runtime/apply-schema.sh .
     done
+    PATH="$cli/bin:$out/bin:$PATH" sh tests/report-ids.sh "$tmp"
 
 _tls:
     bash e2e/tls.sh

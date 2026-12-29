@@ -486,3 +486,70 @@ fn resource_paths_are_opt_in_and_never_come_from_the_page_or_source_file() {
         }
     }
 }
+
+#[test]
+fn report_ids_are_unique_across_batches() {
+    let mut db = database();
+    for _ in 0..2 {
+        store_batch(&mut db);
+    }
+    let ids: i64 = db
+        .query_row(
+            "SELECT count(DISTINCT id) FROM reports WHERE uuid_extract_version(id) = 7",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(ids, 6);
+}
+
+fn store_batch(db: &mut Connection) {
+    crate::storage::store(
+        db,
+        vec![crate::storage::Submission {
+            project_id: "demo".into(),
+            test_key: None,
+            items: vec![item("csp-violation"); 3],
+        }],
+    )
+    .unwrap();
+}
+
+#[test]
+#[ignore = "requires a locally installed DuckDB fts extension"]
+fn incremental_search_tracks_appender_batches() {
+    let dir = std::env::temp_dir().join(format!("noe-fts-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("search.duckdb");
+    {
+        let mut db = Connection::open(&path).unwrap();
+        db.execute_batch(include_str!("../tables/schema.sql"))
+            .unwrap();
+        db.execute_batch("INSERT INTO projects VALUES ('demo','https://shop.test')")
+            .unwrap();
+        store_batch(&mut db);
+        db.execute_batch(
+            "LOAD fts;
+             PRAGMA create_fts_index('reports','id','body',incremental=true);",
+        )
+        .unwrap();
+    }
+    for expected in [6_i64, 9] {
+        let mut db = Connection::open(&path).unwrap();
+        db.execute_batch(
+            "LOAD fts;
+             SET enable_external_access=false;
+             SET autoinstall_known_extensions=false;
+             SET autoload_known_extensions=false;",
+        )
+        .unwrap();
+        store_batch(&mut db);
+        let matches: i64 = db.query_row(
+            "SELECT count(*) FROM reports WHERE fts_main_reports.match_bm25(id,'cdn') IS NOT NULL",
+            [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(matches, expected);
+    }
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

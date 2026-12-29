@@ -27,6 +27,7 @@ in {
       requires = [ "halt9000.socket" ];
       after = [ "halt9000.socket" "acme-${cfg.domain}.service" ];
       wants = [ "acme-${cfg.domain}.service" ];
+      path = [ packages.duckdb packages.duckpack ];
       environment.DB = database;
       serviceConfig = {
         DynamicUser = true;
@@ -37,7 +38,7 @@ in {
           "key:/var/lib/acme/${cfg.domain}/key.pem"
         ];
         Environment = [ "CERT=%d/cert" "KEY=%d/key" ];
-        ExecStartPre = [ "${packages.duckpack}/bin/duckpack apply --project-dir ${schema} --db ${database} --auto-approve" ];
+        ExecStartPre = "${pkgs.runtimeShell} ${../runtime/apply-schema.sh} ${schema}";
         ExecStart = "${packages.default}/bin/halt9000";
         IPAddressDeny = "any";
         NoNewPrivileges = true;
