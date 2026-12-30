@@ -1,16 +1,5 @@
 const select = selector => document.querySelector(selector);
 const root = document.documentElement;
-const theme = select('#theme');
-
-function setTheme(dark) {
-  root.classList.toggle('dark', dark);
-  theme.setAttribute('aria-pressed', dark);
-  theme.innerHTML = dark
-    ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>'
-    : '<svg viewBox="0 0 24 24"><path d="M20.7 14a9 9 0 0 1-10.8-11 9.1 9.1 0 1 0 10.8 11Z"/></svg>';
-}
-setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
-theme.onclick = () => setTheme(!root.classList.contains('dark'));
 select('#print').onclick = () => window.print();
 
 function commandBlock(pre) {

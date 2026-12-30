@@ -38,6 +38,22 @@ Start with the selected project. Let me narrow it to one site.
 
 Show only what the capture measured. A dependency-only capture starts with sources. Use sites when paths are missing. Show per-load figures only when the sample includes loads with no reports.
 
+## Gradual CSP enforcement
+
+Keep monitoring external destinations even after enforcement reaches 100%.
+
+1. **Always monitor.** Send a separate report-only policy on every page. Start with `default-src 'none'; form-action 'self'; report-to inventory`. Keep it strict even when the app allows a third party. Reports cannot prove that data arrived or reveal what was sent.
+2. **Preview a change.** Keep enforcing the current policy. Send the proposed version in report-only mode. Give each purpose and version a distinct reporting URL. The browser's `disposition` distinguishes enforcement from reporting, but two report-only policies need separate labels.
+3. **Show one row per purpose, version and mode.** Keep the newest version first. During rollout, version 3 can appear twice. Keep both rows on the same time axis. Filter the Sankey by the selected row. Count reports, not unique requests. One action can trigger several policies.
+4. **Add partial rollout later.** Let the app or proxy assign a stable group per session across all pods. Start with 1%, then try 10%, 50% and 100%. Serve the new enforced policy to that group. Everyone else keeps the old enforced policy and previews the new one. Keep cached responses separate by group.
+5. **Check before increasing traffic.** Count page responses per group at the server, including those with no reports. Compare violations per 1,000 responses and check key actions such as checkout. Pause or return to the last working policy if errors rise. Keep accepting late reports for older versions.
+
+Generate enforced policies with violation reporting enabled by default. Include `report-to` and the matching `Reporting-Endpoints` header.
+
+Use one overview Sankey. Size flows by inventory reports only. Mark a source when an enforced policy reported a block for that site and source in the selected period. Keep versions below the chart. Missing block reports do not prove a request was allowed.
+
+Start with manual promotion and rollback. Keep rollout controls outside Nö! until the app can measure exposure reliably. [Multiple enforced policies apply together](https://www.w3.org/TR/CSP3/#multiple-policies), so replace the old enforced version when switching a group.
+
 ## Where does each page send data?
 
 For each app page, show which external resources it loads and which services receive requests. A script can load from one domain and send data to another.
@@ -53,6 +69,7 @@ Keep one list of processors per project. Edit a processor’s name, purpose and 
 - Automatically flag new external domains and suggest a matching processor. Show the first report and affected pages.
 - Let the owner link a domain to an existing processor, add a new processor or dismiss the suggestion.
 - Ask for confirmation before adding a processor. Several domains can belong to the same provider.
+- Record the provider’s country, where it stores data and its certifications, such as ISO 27001. Use the list for supplier reviews.
 
 ## Egress control beyond the browser
 
@@ -67,3 +84,9 @@ Explore outbound network policies for Kubernetes workloads, computers and other 
 A failed connection may leave no trace in the server logs. A browser that previously received a NEL policy can report some of these failures. NEL needs its own configuration using `NEL` and the older `Report-To` header. The modern example above does not enable it. Evaluate separately before adding legacy support.
 
 [Reporting API](https://www.w3.org/TR/reporting/) · [Network Error Logging](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Network_Error_Logging)
+
+
+## Dashboard follow-up
+
+- Compare periods and highlight new dependencies or unusual activity.
+- Save and pin searches with their filters.

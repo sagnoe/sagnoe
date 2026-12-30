@@ -1,0 +1,17 @@
+@utility raised {
+  @apply shadow-[inset_0_1px_0_#ffffff66,0_1px_2px_#0f172a12] dark:shadow-[inset_0_1px_0_#ffffff0d,0_1px_2px_#0003];
+}
+
+@layer components {
+  :is(button, #refresh, .form-select, a.rounded-lg, a.rounded-xl, a.rounded-full) {
+    @apply raised transition-[box-shadow,transform] motion-reduce:transition-none;
+    background-image: linear-gradient(to bottom, #ffffff10, #11182708);
+  }
+  :is(button, #refresh, .form-select, a.rounded-lg, a.rounded-xl, a.rounded-full):hover {
+    @apply brightness-[0.98] dark:brightness-110;
+  }
+  :is(button, a.rounded-lg, a.rounded-xl, a.rounded-full):active {
+    @apply translate-y-px shadow-[inset_0_2px_3px_#0002];
+  }
+  #refresh :is(select,button) { @apply shadow-none; }
+}

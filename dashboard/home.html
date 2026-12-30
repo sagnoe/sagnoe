@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" class="bg-canvas text-[#192537] dark:text-[#ebeff7] [color-scheme:light] dark:[color-scheme:dark] antialiased">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="htmx-config" content='{"history":"reload"}'>
+  <title>Nö! · Self-hosted browser reports</title>
+  <link rel="icon" href="/docs/owl.svg">
+  <script src="/docs/theme.js"></script>
+  <link rel="stylesheet" href="/demo.css">
+  <script defer src="/htmx.js"></script>
+  <script defer src="/charts.js"></script>
+  <script type="module" src="/demo.js"></script>
+</head>
+<body class="min-w-[760px] text-sm tabular-nums">
+  <a href="#results" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-violet-700 focus:px-4 focus:py-2 focus:text-white">Skip to results</a>
+  <header class="mx-auto flex h-16 max-w-[1480px] items-center gap-6 px-6">
+    <a class="mr-auto flex items-center gap-2 text-2xl font-bold tracking-tight" href="/"><img src="/docs/owl.svg" width="44" alt="">Nö!</a>
+    <a href="/docs/">Docs</a><a href="https://github.com/sagnoe/sagnoe">GitHub ↗</a>
+    <noe-theme></noe-theme>
+    <a class="rounded-lg border border-(--edge) bg-(--control) px-4 py-2" href="/dashboard">Sign in ↗</a>
+  </header>
+  <section class="mx-auto max-w-[1480px] px-6 pt-10 pb-8">
+    <div class="flex flex-wrap items-center justify-between gap-5">
+      <h1 class="text-4xl font-semibold tracking-[-0.05em] lg:text-5xl xl:text-6xl">Who does your website <span class="text-violet-700 dark:text-violet-300">talk to?</span></h1>
+      <a class="rounded-xl bg-violet-700 px-5 py-3 text-base font-semibold text-white dark:bg-violet-300 dark:text-slate-950" href="/docs/">Install Nö! →</a>
+    </div>
+    <div class="mt-9 grid grid-cols-3 gap-8 leading-6 text-slate-600 dark:text-slate-300">
+      <div>
+        <h2 class="flex items-center gap-2 text-base font-semibold text-slate-950 dark:text-white"><svg aria-hidden="true" class="size-6 text-violet-700 dark:text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Start in monitoring mode</h2>
+        <p class="mt-2 max-w-sm">Test a content security policy without blocking anything. See what your pages try to load.</p>
+      </div>
+      <div>
+        <h2 class="flex items-center gap-2 text-base font-semibold text-slate-950 dark:text-white"><svg aria-hidden="true" class="size-6 text-teal-700 dark:text-teal-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16M21 2v7m0 6v7M3 10C14 10 10 5 21 5M3 14C14 14 10 19 21 19"/></svg>Follow a request</h2>
+        <p class="mt-2 max-w-sm">Select a site below. Trace requests to external domains and see what the browser blocked.</p>
+      </div>
+      <div>
+        <h2 class="flex items-center gap-2 text-base font-semibold text-slate-950 dark:text-white"><svg aria-hidden="true" class="size-6 text-blue-700 dark:text-blue-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h3M6 17.5h3"/></svg>Host it yourself</h2>
+        <p class="mt-2 max-w-sm">Run Nö! on your own infrastructure. Keep reports on your server and choose who can see each project.</p>
+      </div>
+    </div>
+  </section>
+  <div id="view"><!--view--></div>
+</body>
+</html>

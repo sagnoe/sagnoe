@@ -12,7 +12,12 @@ dir=../runtime/kubernetes
 cp "$dir/collector.yaml" "$work/"
 sed -e "s/newTag: local/newTag: $name/" -e 's/PROJECT_ID=demo/PROJECT_ID=shop/' \
   -e "s|SITE_ORIGIN=https://example.org|SITE_ORIGIN=$site|" "$dir/kustomization.yaml" >"$work/kustomization.yaml"
+cp fixtures/dashboard.json "$work/dashboard.json"
 cat >>"$work/kustomization.yaml" <<'YAML'
+secretGenerator:
+  - name: dashboard-test
+    files:
+      - DASHBOARD_USERS=dashboard.json
 patches:
   - patch: |-
       apiVersion: apps/v1
@@ -26,6 +31,11 @@ patches:
             containers:
               - name: collector
                 env:
+                  - name: DASHBOARD_USERS
+                    valueFrom:
+                      secretKeyRef:
+                        name: dashboard-test
+                        key: DASHBOARD_USERS
                   - name: LOG_COUNTS
                     value: "1"
 YAML

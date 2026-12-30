@@ -41,6 +41,16 @@ Nö! uses the TCP peer address and ignores forwarded headers. Preserve source IP
 
 ## Reporting
 
+Open `/demo` for simulated reports from three sites. The home page and `/docs/` are public.
+
+Open `/dashboard` for your projects. Select a chart item or enter search terms and press Enter. All charts and report groups use the same filters. Select a domain under “Requested from” to see paths when available.
+
+Press Tab and choose **Skip to results** to reach the charts. Use the filters above the charts and the links in the report log to narrow the results. Auto refresh pauses while a control in the results has focus.
+
+Bookmark the URL to keep your filters, sort order, page and refresh interval. Relative time ranges move with time. Links never grant project access. Search terms and paths can appear in browser history and server logs. Keep secrets out of searches.
+
+The dashboard covers the last 24 hours. It groups reports in five-minute intervals. “Blocked” means the browser reported enforcement. “Reported” means a monitoring policy flagged the request. Neither confirms a successful download.
+
 The dashboard is off by default. Use HTTPS. Keep login details out of Git.
 
 ### Separate logins
@@ -66,12 +76,41 @@ If `DASHBOARD_USERS` is unset, use `DASHBOARD_PASSWORD` for the `admin` password
 
 ### Explore reports
 
-The refresh menu updates every chart together. Choose **Off**, **5 sec**, **1 min**, **5 min** or **15 min**. Your browser remembers the setting. Use the arrow to refresh now.
+The theme follows your device until you select the sun or moon in the header. A cookie saves that choice for one year.
 
-The timeline groups the last 24 hours of reports by type and selects the latest hour with activity. The global range updates all four charts. The latest active hour uses five-minute bars. **Last 24 hours** uses hourly bars. Select a bar in the day view to inspect that hour. The flow chart lists every source. Select a site, type or source to see its connections. The two donuts show the shares by origin and resource type. Use the breadcrumbs to step back. The collector discards page paths.
+Open **Filters** to choose a site, file type, initiator or destination. Use **×** to remove one filter. **Clear all filters** resets the search and time range while keeping your project, sort order and refresh setting. An orange shield marks a destination with at least one blocked report.
+
+The refresh menu in the header updates every chart together. Choose **Off**, **5 sec**, **1 min**, **5 min** or **15 min**. The URL keeps the setting. Use the circular arrow to refresh now.
+
+The timeline groups the last 24 hours of reports by type and selects the latest hour with activity. The global range updates all four charts. The latest active hour uses five-minute bars. **Last 24 hours** uses hourly bars. Select a bar in the day view to inspect that hour. The flow chart lists every source. Select a site, type or source to see its connections. The two donuts show the shares by origin and resource type. Remove individual filters or use Back. Select a report group to open its summary and bookmark it. Page paths are off by default.
 
 ### Attempted resources
 
 By default, the collector stores only origins. To keep the attempted resource path for selected projects, set `CSP_PATH_PROJECTS=shop,checkout` in the same environment and restart the collector. Only enable this for sites where you can store paths. They may contain private identifiers.
 
-Select a site, type or source. The right column shows the attempted path when the browser supplied one. Select a path to see its origin. Credentials, queries and fragments are removed. A domain alone means no path was saved. Earlier reports cannot be backfilled. A policy report does not confirm a successful download.
+Select a domain under **Requested from**. Select a path to filter all charts by that file. Credentials, queries and fragments are removed. A domain alone means no path was saved. Earlier reports cannot be backfilled. A policy report does not confirm a successful download.
+
+
+### Investigate a report
+
+- Select a site in the flow to see reported pages. Select a page to filter the dashboard. Expanded report groups also link to the page. Set `CSP_PAGE_PROJECTS=shop,checkout` to store document paths for new reports on those registered sites. Restart the collector. Keep this off if paths contain private data. Wildcard tests always omit document paths.
+- **Resource details** opens when you select a destination. It shows the page, initiator, rule and first and last report in the selected interval. Missing paths cannot be recovered.
+
+When a browser includes its policy, the collector groups similar policies by a short identifier. It ignores reporting endpoints and normalizes nonces. It saves the applicable directive name and simple values such as `'self'` or `'none'`. It discards the raw policy. Reports are unverified. These identifiers cannot prove what was deployed.
+
+### Group providers
+
+Set `DASHBOARD_PROVIDERS` to a JSON object and restart the collector. Use the same collector IDs as in `DASHBOARD_USERS`. Assign the same name to each origin that belongs to a provider.
+
+```json
+{
+  "shop": {
+    "https://images.example.org": "Media hosting",
+    "https://cdn.example.org": "Media hosting"
+  }
+}
+```
+
+Select a grouped provider in the flow to see its domains. Open **Providers** in the header to filter by provider or inspect unassigned external origins. Matches use the exact origin, including scheme and port. The dashboard reads assignments from configuration. Keep a single mapping for each origin within a project.
+
+**Providers** lists every configured provider for the project, plus external origins reported in the past 24 hours that have no provider yet. **Last seen** shows the latest report in that period. Add a description to each provider, up to 500 characters. Nö! saves it in the collector database. A reported attempt cannot establish data transfer or certification.

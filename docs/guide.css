@@ -37,6 +37,10 @@ a { color: var(--link); text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid #3884dc; outline-offset: 3px; }
 [tabindex='-1']:focus { outline: none; }
+noe-theme button { background: linear-gradient(#ffffff15, #0000000a),var(--paper); border: 1px solid #778498; box-shadow: inset 0 1px #ffffff38,0 2px 2px #0002; }
+noe-theme button:active { box-shadow: inset 0 2px 3px #0003; }
+
+:root:not(.dark) noe-theme path:last-child, .dark noe-theme path:first-child { display: none; }
 button, input { font: inherit; color: inherit; }
 button { display: inline-flex; gap: 8px; align-items: center; justify-content: center; padding: 9px; background: none; border: 0; border-radius: 7px; cursor: pointer; }
 button:hover { color: var(--ink); background: var(--panel); }

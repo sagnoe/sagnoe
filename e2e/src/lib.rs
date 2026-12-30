@@ -61,6 +61,10 @@ pub async fn https_collector(db: &Path, site: &str, port: u16) -> Child {
         .env("CERT", "fixtures/cert.pem")
         .env("KEY", "fixtures/key.pem")
         .env("LOG_COUNTS", "1")
+        .env(
+            "DASHBOARD_USERS",
+            include_str!("../fixtures/dashboard.json"),
+        )
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();

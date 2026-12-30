@@ -87,6 +87,7 @@ pub fn store(
         // Never reuse an access check across credentials or transactions.
         let mut origins = HashMap::new();
         let paths = std::env::var("CSP_PATH_PROJECTS").unwrap_or_default();
+        let pages = std::env::var("CSP_PAGE_PROJECTS").unwrap_or_default();
         for request in &mut requests {
             let id = request.project_id.as_str();
             let key = request.test_key.as_deref();
@@ -99,9 +100,10 @@ pub fn store(
                 continue;
             };
             let keep_path = paths_enabled(&paths, id);
+            let keep_page = origin != "*" && paths_enabled(&pages, id);
             let mut stored = 0;
             for item in request.items.drain(..) {
-                if let Some(report) = report::parse(item, origin, keep_path) {
+                if let Some(report) = report::parse(item, origin, keep_path, keep_page) {
                     batch.append_row(params![
                         id,
                         report.kind,

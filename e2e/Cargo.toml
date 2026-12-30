@@ -14,7 +14,7 @@ axum-server = { version = "0.8", features = ["tls-rustls"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 serde_json = "1"
 tempfile = "3"
-thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "rustls"] }
+thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "rustls", "cdp"] }
 
 [features]
 embedded = ["duckdb/bundled"]

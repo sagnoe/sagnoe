@@ -6,6 +6,7 @@
     <meta name="description" content="Install the Nö! browser report collector on your own Hetzner Cloud server.">
     <title>Install Nö!</title>
     <link rel="icon" type="image/svg+xml" href="server.svg">
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="guide.css">
   </head>
   <body>
@@ -22,9 +23,7 @@
       <button id="print" aria-label="Print guide" title="Print guide">
         <svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg>
       </button>
-      <button id="theme" aria-label="Toggle dark mode" title="Toggle dark mode">
-        <svg viewBox="0 0 24 24"><path d="M20.7 14a9 9 0 0 1-10.8-11 9.1 9.1 0 1 0 10.8 11Z"/></svg>
-      </button>
+      <noe-theme></noe-theme>
     </header>
     <dialog aria-label="Search guide">
       <form method="dialog"><input type="search" placeholder="Search the installation guide" aria-label="Search sections" autofocus><button>Close</button></form>

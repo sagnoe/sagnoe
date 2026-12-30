@@ -30,7 +30,7 @@ Nö! collects browser reports over HTTPS and stores them in DuckDB. Your browser
 
 ## Reporting
 
-Open `/` to explore the last 24 hours in one chart. Select a site, resource type or source to filter the reports. Each count represents a browser report. The browser may have blocked the request.
+Open `/dashboard` to explore the last 24 hours. Select a site, resource type or source to filter the reports. Each count represents a browser report. The browser may have blocked the request.
 
 [Enable the dashboard](docs/README.md#reporting) with a private login. Existing installations keep the `halt9000` service, endpoints and data paths.
 
@@ -41,6 +41,8 @@ Run the checks from the repository root with [Nix](https://nixos.org/download/).
 ```sh
 nix develop
 just test
+just test https
+just test e2e both dashboard
 ```
 
-The collector embeds the dashboard. After changing the TypeScript or Tailwind classes, run `cd dashboard && npm ci && npm run build` and commit the regenerated `dist` files.
+The collector serves the home page at `/`, the simulated dashboard at `/demo`, the guide at `/docs/` and private reports at `/dashboard`. Rust renders the pages and filters reports. htmx updates the view and TypeScript draws the charts. After changing the TypeScript or Tailwind classes, run `cd dashboard && npm ci && npm run build` and commit the regenerated `dist` files.

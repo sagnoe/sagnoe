@@ -1,0 +1,6 @@
+@import "tailwindcss" source(none);
+@import "./controls.css";
+@source "./home.html";
+@source "../src/view.rs";
+@source "../docs/theme.js";
+@custom-variant dark (&:where(.dark, .dark *));

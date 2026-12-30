@@ -82,6 +82,50 @@ async fn exercise_endpoint(port: u16) {
             .unwrap();
         assert_eq!(response.status(), expected, "POST {route} ({mime})");
     }
+    verify_dashboard(&client, &url).await;
+}
+
+async fn verify_dashboard(client: &Client, url: &str) {
+    let accounts: Value = serde_json::from_str(include_str!("../fixtures/dashboard.json")).unwrap();
+    let dashboard =
+        format!("{url}/dashboard?project=Store&range=day&status=Reported&q=cdn.example");
+    let other = client.get(&dashboard).send().await.unwrap();
+    assert_eq!(other.status(), 401);
+    let load = |index: usize| {
+        let user = &accounts[index];
+        client.get(&dashboard).basic_auth(
+            user["username"].as_str().unwrap(),
+            user["password"].as_str(),
+        )
+    };
+    // Wait for the collector's next snapshot, not a fixed delay.
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let response = load(0).send().await.unwrap();
+            assert_eq!(response.status(), 200);
+            assert_eq!(response.headers()["cache-control"], "private, no-store");
+            let html = response.text().await.unwrap();
+            if html.contains(">2 reports<") {
+                assert!(html.contains("shop.example") && !html.contains("secret"));
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    })
+    .await
+    .expect("Missing stored reports on the dashboard");
+    for index in [0, 1] {
+        let response = load(index)
+            .header("hx-request-type", "partial")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let html = response.text().await.unwrap();
+        assert!(!html.contains("<html"));
+        assert_eq!(html.contains("shop.example"), index == 0);
+        assert_eq!(html.contains("No matching reports"), index == 1);
+    }
 }
 
 fn verify_storage(path: &Path) {

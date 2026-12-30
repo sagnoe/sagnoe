@@ -1,5 +1,6 @@
 use halt9000_e2e::{free_port, runtime, wait_ready};
 mod browser;
+mod dashboard;
 mod samples;
 
 use axum::{Router, response::Html, routing::get};

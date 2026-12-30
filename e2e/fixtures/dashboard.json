@@ -1,0 +1,4 @@
+[
+  {"username":"alex","password":"fixture-only-alex-password","projects":{"Store":["shop"]}},
+  {"username":"bea","password":"fixture-only-bea-password","projects":{"Store":["other"]}}
+]

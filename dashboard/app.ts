@@ -1,430 +1,281 @@
-import type { PieSeriesOption, SankeySeriesOption } from "echarts";
+import type { ECharts, EChartsOption, SankeySeriesOption } from "echarts";
 declare const echarts: typeof import("echarts");
 
-type Flow = { path:string|null; site:string; source:string|null; count:number; directive:string|null; bucket:number };
-type Projects = Record<string, Flow[]>;
-const colors = { site: "#8797b5", external: "#f3745f", internal: "#24b59e", other: "#98a2b3" };
-const el = (id: string) => document.getElementById(id)!;
-const project = el("project") as HTMLSelectElement;
-const site = el("site") as HTMLSelectElement;
-const chart = echarts.init(el("chart"), undefined, { renderer: "svg" });
-const dark = matchMedia("(prefers-color-scheme: dark)");
-const number = new Intl.NumberFormat("en-US").format;
-const describe = (n: number, label: string) => number(n) + " " + label + (n === 1 ? "" : "s");
-const label = (name: string) => name.replace(/^https:\/\//, "");
-let projects: Projects = {};
-let source = "";
-let resource = "";
-let attempted = "";
-
-
-const categories: Record<string,string> = {
-  "script-src": "Scripts", "script-src-elem": "Scripts", "script-src-attr": "Scripts",
-  "style-src": "Styles", "style-src-elem": "Styles", "style-src-attr": "Styles",
-  "img-src": "Images", "font-src": "Fonts", "media-src": "Media", "connect-src": "Connections",
-  "worker-src": "Workers", "child-src": "Frames & workers", "frame-src": "Frames",
-  "object-src": "Objects", "manifest-src": "Manifests", "form-action": "Forms",
-  "frame-ancestors": "Embedding", "base-uri": "Base URLs"
+type Field = "site"|"document"|"by"|"source"|"provider"|"kind";
+type Point = [Field,string];
+type Series = {
+  edges: [[Point,Point,string],number][];
+  times: [[number,string],number][];
+  types: Record<string,number>;
+  hosts: Record<string,number>;
+  start:number; end:number; step:number;
 };
-
-function typeId(row: Flow) {
-  const key = row.directive || "Other";
-  return "type:" + (Object.hasOwn(categories,key) ? categories[key] : "Other");
-}
-
-function selectOptions(element: HTMLSelectElement, names: string[], all?: string) {
-  const previous = element.value;
-  const options = names.map(name => new Option(label(name), name));
-  if (all) options.unshift(new Option(all, ""));
-  element.replaceChildren(...options);
-  if (names.includes(previous)) element.value = previous;
-  element.disabled = options.length <= 1;
-}
-
-// A host can be internal on one site and external on another.
-function destination(flow: Flow) {
-  const name = flow.source || "Unspecified";
-  const kind = name === flow.site ? "internal" : /^https?:/.test(name) ? "external" : "other";
-  return { id: kind + ":" + name, name, kind } as const;
-}
-
-function totals(rows: Flow[], key: (row: Flow) => string) {
-  const sums = new Map<string, number>();
-  for (const row of rows) {
-    const id = key(row);
-    sums.set(id, (sums.get(id) || 0) + row.count);
+// Keep each resource recognizable across charts, on both card backgrounds.
+const palette:Record<string,[string,string]> = {
+  Scripts:["#5659cc","#a89bff"], Styles:["#b74c2c","#ffa07c"],
+  Images:["#00796c","#40d3bc"], Workers:["#985e08","#e5b858"],
+  Fonts:["#2466af","#71b4f8"], Connections:["#ac407c","#ec94c5"],
+  Media:["#4c791b","#92c869"], Frames:["#875f40","#d29668"]
+};
+const color=(name:string)=>(palette[name]??["#5e6c81","#a0aec0"])[isDark()?1:0];
+const label=(s:string)=>s.replace(/^https?:\/\//,"");
+const views:ECharts[]=[];
+// A partial swap can settle the card height after the SVG has been created.
+const sizes=new ResizeObserver(entries=>{
+  for(const {target,contentRect} of entries){
+    const chart=views.find(view=>view.getDom()===target);
+    if(chart && (chart.getHeight()!==Math.round(contentRect.height)||chart.getWidth()!==Math.round(contentRect.width)))chart.resize();
   }
-  return new Map([...sums].sort((a,b) => b[1] - a[1]));
-}
-
-const stepMs = 300000;
-const clock = new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-const palette: Record<string,string> = {
-  Scripts:"#9182ef", Styles:"#ee987a", Images:"#2abaad", Workers:"#e5b858",
-  Fonts:"#599de3", Connections:"#e484b7", Media:"#7cab54", Frames:"#ad7d56"
-};
-let selected: number | "latest" | "day" = "latest";
-
-const tip = el("tip");
-const hideTip = () => { tip.hidden = true; };
-function moveTip(x:number,y:number) {
-  const w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.max(8, x+w+24 < innerWidth ? x+16 : x-w-16)+"px";
-  tip.style.top = Math.max(8, y+h+24 < innerHeight ? y+16 : y-h-16)+"px";
-}
-window.addEventListener("scroll",hideTip,true);
-window.addEventListener("blur",hideTip);
-document.addEventListener("keydown",event => { if (event.key === "Escape") hideTip(); });
-function share(value:number,total:number) {
-  const pct = total ? value*100/total : 0;
-  if (pct > 0 && pct < 0.1) return "<0.1%";
-  if (pct > 99.9 && pct < 100) return ">99.9%";
-  return Number(pct.toFixed(1))+"%";
-}
-function showTip(name:string,value:number,total:number,groups?:Map<string,number>) {
-  el("tipLabel").textContent = name;
-  el("tipCount").textContent = describe(value,"report");
-  el("tipShare").textContent = share(value,total)+(" of selection");
-  const list = el("tipRows");
-  list.replaceChildren();
-  groups?.forEach((n,id)=>{
-    const line = document.createElement("div");
-    line.className = "flex items-center gap-2 text-xs";
-    const dot = document.createElement("i");
-    dot.className = "size-2 rounded-full";
-    dot.style.backgroundColor = typeColor(id.slice(5));
-    const amount = document.createElement("span");
-    amount.className = "ml-auto tabular-nums";
-    amount.textContent = number(n);
-    line.append(dot,id.slice(5),amount);
-    list.append(line);
-  });
-  tip.hidden = false;
-}
-document.addEventListener("mousemove", e=>{
-  if (!tip.hidden) moveTip(e.clientX,e.clientY);
 });
+const isDark=()=>document.documentElement.classList.contains("dark");
+const ink=()=>isDark()?"#d1d5e0":"#334155";
+const axis=()=>isDark()?"#abb4ce":"#475569";
+const tableTime=new Intl.DateTimeFormat(undefined,{dateStyle:"short",timeStyle:"short"});
+const clock=new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const tip={renderMode:"richText",confine:true,backgroundColor:"#242634",borderWidth:0,textStyle:{color:"#fff"}} as const;
+function plot(id:string,option:EChartsOption){
+  const root=document.getElementById(id)!;
+  root.setAttribute("role","img");
+  root.setAttribute("aria-label",root.closest("section")!.querySelector("h2")!.textContent!);
+  const chart=echarts.init(root,undefined,{renderer:"svg"});
+  views.push(chart);
+  sizes.observe(chart.getDom());
+  chart.setOption({animation:false,textStyle:{fontFamily:"system-ui"},...option});
+  return chart;
+}
 
-function timeline(rows: Flow[]) {
-  const now = Math.floor(Date.now()/stepMs);
-  const latest = rows.reduce((last,row) => Math.max(last,row.bucket ?? 0),0) || now;
-  if (typeof selected === "number" && selected < now-288) selected = "latest";
-  const active = selected === "latest" ? Math.floor(latest/12)*12 : selected;
-
-  const day = active === "day";
-  const start = day ? Math.floor(now/12)*12-288 : active;
-  const width = day ? 12 : 1;
-  const entries = day ? rows : rows.filter(row => row.bucket! >= start && row.bucket! < start+12);
-  const buckets = Array.from({length:day ? 25 : 12},(_,i) => {
-    const hour = start+i*width;
-    const records = entries.filter(row => row.bucket! >= hour && row.bucket! < hour+width);
-    return {hour, groups:totals(records,typeId), n:records.reduce((n,r)=>n+r.count,0)};
-  });
-  const dayTotal = buckets.reduce((sum,b)=>sum+b.n,0);
-  const max = Math.max(1,...buckets.map(b=>b.n));
-  const types = [...totals(entries,typeId).keys()];
-  const color = (key:string) => typeColor(key.slice(5));
-  const time = (tick:number) => clock.format(Math.max(Date.now()-86400000,tick*stepMs));
-  const span = (tick:number, length=width) => time(tick)+" – "+(tick<=now && tick+length>now ? "now" : time(tick+length));
-  el("interval").textContent = day ? "Last 24 hours" : span(start,12);
-  el("latest").setAttribute("aria-pressed", String(selected === "latest"));
-  el("day").setAttribute("aria-pressed",String(selected === "day"));
-  el("hours").replaceChildren(...buckets.map(({hour,groups,n},i)=>{
-    const button = document.createElement("button");
-    button.className = "min-w-0 flex-1 cursor-pointer rounded-md pt-1 hover:bg-violet-400/15 aria-pressed:bg-violet-400/15";
-    if (!day) button.classList.add("cursor-default!");
-    if (hour > now) button.classList.add("opacity-30");
-    const description = [span(hour),describe(n,"report"), ...[...groups].map(([key,v])=>key.slice(5)+" "+number(v))].join(" · ");
-    button.setAttribute("aria-label",description);
-    button.onmouseenter = () => showTip(span(hour),n,dayTotal,groups);
-    button.onfocus = () => {
-      const box = button.getBoundingClientRect();
-      showTip(span(hour),n,dayTotal,groups);
-      moveTip(box.right,box.top);
-    };
-    button.onmouseleave = button.onblur = hideTip;
-    const stack = document.createElement("span");
-    stack.className = "mx-auto flex h-14 w-4/5 flex-col-reverse overflow-hidden rounded-sm border-b border-slate-400/40";
-    for (const key of types) {
-      const value = groups.get(key);
-      if (!value) continue;
-      const segment = document.createElement("i");
-      segment.style.height = (100*value/max)+"%";
-      segment.style.backgroundColor = color(key);
-      segment.className = "min-h-px";
-      stack.append(segment);
+// Let the same GET form handle chart selections, bookmarks and ordinary controls.
+function filter(changes:Record<string,string>){
+  const form=document.querySelector<HTMLFormElement>("#filters")!;
+  for(const [key,value] of Object.entries(changes)){
+    let input=form.elements.namedItem(key) as HTMLInputElement|HTMLSelectElement|null;
+    if(!input){
+      input=document.createElement("input");
+      input.type="hidden";
+      input.name=key;
+      form.append(input);
     }
-    const tick = document.createElement("span");
-    tick.className = "mt-1 block h-5 text-xs whitespace-nowrap text-slate-500 tabular-nums dark:text-slate-400";
-    if (!day || i%3===0) tick.textContent = day && i===24 ? "Now" : time(hour);
-    tick.classList.add("relative","left-1/2","w-fit","-translate-x-1/2");
-    button.append(stack,tick);
-    if (day) button.onclick = () => { selected = hour; render(); };
-    return button;
+    if(input instanceof HTMLSelectElement && ![...input.options].some(o=>o.value===value)){
+      input.add(new Option(value,value));
+    }
+    input.value=value;
+  }
+
+  form.requestSubmit();
+}
+
+function flow(data:Series){
+  const column:Record<Field,number>={site:0,document:0,by:1,source:2,provider:2,kind:3};
+  const nodes=new Map<string,NonNullable<SankeySeriesOption["data"]>[number]>();
+  const points=new Map<string,Point>();
+  const blocked=new Map<string,number>();
+  for(const [[,target,status],n] of data.edges){
+    if(column[target[0]]===2 && status==="Blocked"){
+      blocked.set(target[1],(blocked.get(target[1])??0)+n);
+    }
+  }
+  function node(point:Point){
+    const [field,value]=point;
+    const name=JSON.stringify(point);
+    if(nodes.has(name))return name;
+    const depth=column[field];
+    const fill=field==="kind"?color(value):(isDark()?["#79aaff","#a89bff","#48b3ed"]:["#4672b4","#665acb","#1c86b8"])[depth];
+    const inside=depth===1||depth===2;
+    const shield=depth===2 && blocked.has(value);
+    const glyph=shield?"/shield.svg":field==="kind"?icon(value):value==="Unknown"?icon("Unknown"):"";
+    const display=field==="document"?new URL(value).pathname:label(value);
+    const limit=Math.min(28,Math.floor(document.getElementById("flow")!.clientWidth*(inside ? .22 : .15)/8)-(shield?3:0));
+    const half=Math.max(4,Math.floor((limit-1)/2));
+    const short=display.length>limit?display.slice(0,half)+"…"+display.slice(-half):display;
+    points.set(name,point);
+    nodes.set(name,{name,depth,itemStyle:{color:fill,borderRadius:3},
+      label:{position:inside?"inside":depth===0?"left":"right",distance:12,
+        backgroundColor:inside?(isDark()?"#202a3a":"#f5f8fc"):undefined,
+        borderColor:inside?(isDark()?"#8398b9":"#71829a"):undefined,
+        borderWidth:inside?1:0,borderRadius:7,padding:inside?[5,9]:0,fontWeight:500,
+        rich:{glyph:{width:16,height:16,backgroundColor:{image:glyph}}},
+        formatter:()=>glyph?"{glyph| } "+short:short,color:isDark()?"#ffffff":"#142139",fontSize:14}});
+    return name;
+  }
+  const links=data.edges.map(([[a,b,status],value])=>({
+    source:node(a),target:node(b),value,status,lineStyle:{color:status==="Blocked"?(isDark()?"#aab4c6":"#576579"):"gradient" as const}
   }));
-  return entries;
+  function path(d:{name:string;source?:string;target?:string}){
+    return (d.source&&d.target?[d.source,d.target]:[d.name]).map(key=>points.get(key)!);
+  }
+  const series:SankeySeriesOption={type:"sankey",data:[...nodes.values()],links,
+    left:"17%",right:"14%",top:22,bottom:22,nodeGap:32,layoutIterations:0,
+    draggable:false,nodeWidth:10,emphasis:{focus:"adjacency"},lineStyle:{opacity:isDark() ? .59 : .57}};
+  const chart=plot("flow",{series:[series],tooltip:{...tip,formatter:p=>{
+    if(Array.isArray(p))return "";
+    const chain=path(p.data as {name:string});
+    const [field,value]=chain[0];
+    const hint=chain.length===1 && column[field]===2 && blocked.has(value)
+      ? "\n"+blocked.get(value)+" blocked" : "";
+    return chain.map(([,v])=>v).join(" → ")+"\n"+p.value+" reports"+hint;
+  }}});
+  function choose(chain:Point[],status?:string){
+    const changes:Record<string,string>={};
+    if(status)changes.status=status;
+    for(const [field,value] of chain){
+      if(field==="source" && /^https?:/.test(value)){
+        const url=new URL(value);
+        changes.source=url.origin;
+        changes.path=url.pathname==="/"?"":url.pathname;
+      }else changes[field]=value;
+    }
+    filter(changes);
+  }
+  chart.on("click",event=>choose(path(event.data as {name:string}),(event.data as {status?:string}).status));
 }
 
-function clearDrill() {
-  attempted = source = resource = "";
-  render();
-}
-el("day").onclick = () => { selected = "day"; render(); };
-el("latest").onclick = () => { selected = "latest"; render(); };
+const icon=(name:string,stroke=color(name))=>"/icons/"+encodeURIComponent(name)+"?color="+stroke.slice(1);
 
-const rings = {
-  origins: echarts.init(el("origins"), undefined, { renderer:"svg" }),
-  types: echarts.init(el("types"), undefined, { renderer:"svg" })
-};
-const typeColor = (name:string) => palette[name] || colors.other;
-
-function distribution(key: keyof typeof rings, rows: Flow[]) {
-  const ring = rings[key];
-  const legend = el(key+"Key");
-  const isType = key === "types";
-  const values = totals(rows, isType ? typeId : row => row.source || "Unspecified");
-  const total = rows.reduce((sum,row) => sum + row.count,0);
-  const items = [...values];
-  const slices = items.length > 4 ? items.slice(0,3) : items;
-  if (items.length > 4) slices.push(["Remaining",items.slice(3).reduce((sum,item)=>sum+item[1],0)]);
-  legend.replaceChildren();
-  const data = slices.map(([id,value],index) => {
-    const name = isType ? id.replace(/^type:/,"") : label(id);
-    const color = isType ? typeColor(name)
-      : !/^https?:/.test(id) ? colors.other
-      : rows.every(row=>row.source!==id || row.site===id) ? colors.internal : colors.external;
-    const percent = share(value,total);
-    const line = document.createElement("div");
-    line.className = "flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300";
-    line.setAttribute("aria-label",name+" "+number(value)+" "+percent);
-    const mark = document.createElement("i");
-    mark.className = "size-2 shrink-0 rounded-full";
-    mark.style.backgroundColor = color;
-    const text = document.createElement("span");
-    text.className = "truncate";
-    text.textContent = name;
-    const amount = document.createElement("span");
-    amount.className = "ml-auto font-medium tabular-nums";
-    amount.textContent = percent;
-    line.append(mark,text,amount);
-    line.onmouseenter = () => {
-      showTip(name,value,total);
-      ring.dispatchAction({type:"highlight",seriesIndex:0,dataIndex:index});
-    };
-    line.onmouseleave = () => {
-      hideTip();
-      ring.dispatchAction({type:"downplay",seriesIndex:0,dataIndex:index});
-    };
-    legend.append(line);
-    return { name, value, itemStyle:{color} };
+function timeline(d:Series){
+  const bins=Array.from({length:Math.ceil((d.end-d.start)/d.step)},(_,i)=>d.start+i*d.step);
+  const values=new Map(Object.keys(d.types).map(name=>[name,bins.map(()=>0)]));
+  for(const [[index,name],n] of d.times)values.get(name)![index]=n;
+  const chart=plot("timeline",{
+    tooltip:{...tip,trigger:"axis",formatter:items=>{
+      const list=Array.isArray(items)?items:[items];
+      return [list[0].name,...list.map(item=>item.seriesName+": "+Number(item.value).toLocaleString())].join("\n");
+    }},legend:{type:"scroll",pageTextStyle:{color:ink()},pageIconColor:ink(),data:[...values.keys()].map(name=>({name,icon:"image://"+icon(name)})),itemWidth:16,itemHeight:16,top:4,right:0,itemGap:18,textStyle:{color:ink()}},
+    grid:{left:60,right:48,bottom:28,top:48},
+    xAxis:{type:"category",name:"Time",nameTextStyle:{color:axis()},data:bins.map(t=>clock.format(t*300000)),axisTick:{show:false},axisLine:{lineStyle:{color:isDark()?"#48566b":"#b3c0cd"}},axisLabel:{color:axis(),margin:12}},
+    yAxis:{type:"value",name:"Reports",nameTextStyle:{color:axis()},minInterval:1,axisLabel:{color:axis()},splitLine:{lineStyle:{type:"dashed",color:isDark()?"#334052":"#d3dce4"}}},
+    series:[...values].map(([name,data])=>({type:"bar",name,data,stack:"reports",itemStyle:{color:color(name)},barWidth:"68%",barMaxWidth:48}))
   });
-  const series: PieSeriesOption = {
-    type:"pie", radius:["66%","88%"], label:{show:false}, data,
-    padAngle:data.length>1 ? 1 : 0, emphasis:{scaleSize:3}, cursor:"default",
-    emptyCircleStyle:{color:"#98a2b333"}
-  };
-  if (!total) legend.textContent = "No data";
-  ring.resize();
-  ring.setOption({animation:false,series:[series]},true);
-  ring.off("mouseover");
-  ring.on("mouseover", event => showTip(event.name,Number(event.value),total));
+  const select=(index:number,kind:string)=>filter(d.step===12?{range:String(bins[index]),kind}:{kind});
+  chart.on("click",e=>select(e.dataIndex,e.seriesName!));
+  chart.on("legendselectchanged",e=>filter({kind:(e as {name:string}).name}));
 }
 
-for (const view of [chart,rings.origins,rings.types]) {
-  view.on("mouseout",hideTip);
-  view.on("globalout",hideTip);
-}
-function render() {
-  hideTip();
-  const all = (Object.hasOwn(projects, project.value) ? projects[project.value] : []);
-  selectOptions(site, [...totals(all, row => row.site).keys()], "All sites");
-  const detail = Boolean(site.value || source || resource || attempted);
-  const targetId = (row: Flow) => destination(row).id + (detail && row.path ? row.path : "");
-  el("rightHeading").textContent = detail ? "Attempted resource" : "Source";
-  el("pathNote").hidden = !detail;
-  el("pathNote").textContent = attempted
-    ? "Attempted " + attempted.slice(attempted.indexOf(":")+1)
-    : "A path appears only when the browser reported one. A report does not confirm a download.";
-  const scoped = all.filter(row => !site.value || site.value === row.site);
-  const filtered = scoped.filter(row =>
-    (!source || destination(row).id === source) && (!attempted || targetId(row) === attempted) && (!resource || typeId(row) === resource));
-  const rows = timeline(filtered);
-  distribution("origins",rows);
-  distribution("types",rows);
-  const types = totals(rows,typeId);
-  const sites = totals(rows, row => row.site);
-  const sources = totals(rows, targetId);
-  const count = rows.reduce((sum,row) => sum + row.count, 0);
-  el("total").textContent = describe(count, "policy report");
-  el("summary").textContent = "";
-  breadcrumbs();
-  chart.clear();
-  if (!count) {
-    el("chart").style.minHeight = "0px";
-    chart.resize();
-    chart.setOption({title:{text: project.value ? "No reports in this interval" : "No projects configured",
-      left:"center", top:"middle", textStyle:{color:"#8993a5", fontSize:18, fontWeight:"normal"}}});
-    return;
-  }
-  const names = new Map<string,string>();
-  const counts = new Map<string,number>();
-  const nodes: NonNullable<SankeySeriesOption["data"]> = [];
-  const links: NonNullable<SankeySeriesOption["links"]> = [];
-  const width = Math.min(290, Math.floor(el("chart").clientWidth * 0.275));
-  function column(sums: Map<string,number>, isSite: boolean) {
-    for (const [id, n] of sums) {
-      const kind = isSite ? "site" : id.split(":")[0] as keyof typeof colors;
-      add(id, isSite ? id : id.slice(id.indexOf(":")+1), n, colors[kind]);
-    }
-    function add(id: string, title: string, n: number, color: string) {
-      const url = detail && !isSite && /^(https?|wss?):/.test(title) ? new URL(title) : null;
-      const path = url && url.pathname !== "/" ? url.pathname : "";
-      const text = path || label(title);
-      const full = url && !path ? label(title)+" (origin only)" : label(title);
-      names.set(id, full);
-      counts.set(id,n);
-      const max = Math.floor((width - 34 - number(n).length * 8) / 7.6);
-      const short = text.length <= max ? text : path ? "…" + text.slice(1-max) : text.slice(0, Math.max(3,max-9)) + "…" + text.slice(-8);
-      nodes.push({name:id, depth:isSite ? 0 : 2, itemStyle:{color, borderRadius:3},
-        label:{position:isSite ? "left" : "right", distance:14,
-          formatter: isSite ? short+"   {n|"+number(n)+"}" : "{n|"+number(n)+"}   "+short}});
-    }
-  }
-  column(sites,true);
-  column(sources,false);
-  for (const [id,n] of types) {
-    const name = id.slice(5);
-    const color = typeColor(name);
-    names.set(id,name);
-    counts.set(id,n);
-    nodes.push({
-      name:id, depth:1, itemStyle:{color,borderRadius:3},
-      label:{position:"inside",align:"center",verticalAlign:"middle",fontWeight:600,
-        backgroundColor:dark.matches ? "#292a37" : "#f4f4ff",borderRadius:6,padding:[5,9],
-        rich:{dot:{color,fontSize:14},n:{fontSize:13,color:dark.matches?"#afb6c9":"#697288"}},
-        formatter:"{dot|●} "+name+"  {n|"+number(n)+"}"}
-    });
-  }
-  // Aggregate each side independently. Recompute both from the same
-  // filtered rows on selection so unrelated sites and sources disappear.
-  for (const side of ["left","right"]) {
-    const pairs = totals(rows, row => {
-      const target = targetId(row);
-      return JSON.stringify(side === "left"
-        ? [row.site,typeId(row)]
-        : [typeId(row),target]);
-    });
-    for (const [pair, value] of pairs) {
-      const [from,to] = JSON.parse(pair) as [string,string];
-      links.push({source:from,target:to,value});
-    }
-  }
-  const size = Math.max(sites.size,sources.size,types.size);
-  el("chart").style.minHeight = size * 32 + "px";
-  const height = el("chart").clientHeight;
-  chart.resize();
-  const inset = Math.max(12,(chart.getHeight() - Math.max(150,size*96))/2);
-  const series: SankeySeriesOption = {
-    type:"sankey", data:nodes, links, left:width, right:width, top:inset, bottom:inset,
-    nodeWidth:10, nodeGap:Math.min(32,Math.floor(height/(size*1.55))), layoutIterations:0,
-    draggable:false, animation:false, emphasis:{focus:"adjacency",lineStyle:{opacity:0.72}},
-    label:{fontFamily:"system-ui",fontSize:13,fontWeight:500,color:dark.matches?"#edeef6":"#23263b",
-      rich:{n:{fontFamily:"system-ui",fontWeight:600,fontSize:13,color:dark.matches?"#afb6c9":"#697288"}}},
-    lineStyle:{color:"gradient",curveness:0.52,opacity:dark.matches?0.48:0.37}
-  };
-  chart.setOption({animation:false,series:[series]});
-  chart.off("mouseover");
-  chart.on("mouseover", event => {
-    const d = event.data as {name:string;source?:string;target?:string};
-    const title = d.source && d.target ? names.get(d.source)+" → "+names.get(d.target) : names.get(d.name);
-    showTip(title || event.name, counts.get(d.name) ?? Number(event.value), count);
-  });
+function distribution(id:"types"|"hosts",counts:Record<string,number>){
+  const items=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  const sliceColor=(name:string,i:number)=>color(id==="types"?name:Object.keys(palette)[i%8]);
+  const keyWidth=Math.min(210,document.getElementById(id)!.clientWidth*.58-100);
+  const total=items.reduce((sum,[,count])=>sum+count,0);
+  const chart=plot(id,{tooltip:{...tip,formatter:"{b} · {c} ({d}%)"},
+    legend:{type:"scroll",pageTextStyle:{color:ink()},pageIconColor:ink(),data:items.map(([name],i)=>({name,icon:"image://"+icon(id==="hosts"?"Domain":name,sliceColor(name,i))})),itemWidth:16,itemHeight:16,orient:"vertical",left:"40%",top:"center",itemGap:8,pageIconSize:10,pageButtonItemGap:8,textStyle:{color:ink(),fontSize:13,
+        rich:{
+          key:{width:keyWidth,fontSize:13},
+          share:{width:52,align:"right",fontWeight:600,color:ink()}
+        }},
+      formatter:name=>{
+        const percent=100*counts[name]/total;
+        return "{key|"+echarts.format.truncateText(label(name),keyWidth-6,"13px system-ui","…")+"}{share|"+(percent<0.1?"<0.1":+percent.toFixed(1))+"%}";
+      }},
+    series:[{type:"pie",center:["20%","50%"],radius:["58%","82%"],itemStyle:{borderWidth:2,borderColor:getComputedStyle(document.documentElement).getPropertyValue("--panel").trim(),borderRadius:3},label:{show:false},
+      data:items.map(([name,value],i)=>({name,value,itemStyle:{
+        color:sliceColor(name,i)
+      }}))}]});
+  const select=(name:string)=>filter(id==="types"?{kind:name}:{source:name,path:""});
+  chart.on("click",e=>select(e.name));
+  chart.on("legendselectchanged",e=>select((e as {name:string}).name));
 }
 
-function breadcrumbs() {
-  project.hidden = project.options.length <= 1;
-  el("projectHome").hidden = !project.hidden;
-  el("projectHome").textContent = project.value || "Nö!";
-  const trail = el("trail");
-  trail.replaceChildren();
-  function crumb(name:string, clear:()=>void) {
-    const slash = document.createElement("span");
-    slash.className = "text-lg font-light text-slate-400";
-    slash.textContent = "/";
-    const part = document.createElement("button");
-    part.className = "cursor-pointer truncate rounded-md p-1 hover:bg-slate-400/10";
-    part.textContent = name;
-    part.title = "Remove " + name;
-    part.onclick = () => { clear(); render(); };
-    trail.append(slash, part);
+function draw(){
+  sizes.disconnect();
+  for(const chart of views.splice(0))chart.dispose();
+  for(const time of document.querySelectorAll<HTMLTimeElement>("time[data-time]")){
+    const date=new Date(Number(time.dataset.time)*1000);
+    time.dateTime=date.toISOString();
+    time.textContent=tableTime.format(date);
   }
-  if (resource) crumb(resource.slice(5), () => { resource = source = attempted = ""; });
-  if (source) crumb(label(source.slice(source.indexOf(":")+1)), () => { source = attempted = ""; });
-  if (attempted) crumb(new URL(attempted.slice(attempted.indexOf(":")+1)).pathname, () => { attempted = ""; });
-}
-el("projectHome").onclick = reset;
-function reset() { site.value = ""; attempted = source = resource = ""; render(); }
-chart.on("click", event => {
-  const d = event.data as {name:string;source?:string;target?:string};
-  const from = d.source || d.name, to = d.target || d.name;
+  for(const img of document.querySelectorAll<HTMLImageElement>("img[data-kind]")){
+    img.src=icon(img.dataset.kind!);
+  }
+  setupProviders();
+  const raw=document.getElementById("charts")?.dataset.series;
+  if(!raw)return;
+  const data:Series=JSON.parse(raw);
+  if(data.edges.length)flow(data);
+  timeline(data);
+  distribution("hosts",data.hosts);
+  distribution("types",data.types);
 
-  if (from.startsWith("type:")) resource = from;
-  if (to.startsWith("type:")) resource = to;
-  if (from.startsWith("https://")) site.value = from;
-  if (/^(external|internal|other):/.test(to)) {
-    const title = to.slice(to.indexOf(":")+1);
-    const url = /^(https?|wss?):/.test(title) ? new URL(title) : null;
-    source = url ? to.slice(0,to.indexOf(":")+1) + url.origin : to;
-    attempted = url && url.pathname !== "/" ? to : "";
+}
+const view=document.getElementById("view")!;
+view.addEventListener("change",event=>{
+  const field=event.target;
+  if(!(field instanceof HTMLSelectElement) || !field.form)return;
+  if(field.name==="site")field.form.querySelector('input[name="document"]')?.remove();
+  if(field.name==="source"){
+    field.form.querySelector('input[name="path"]')?.remove();
+    field.form.querySelector('input[name="panel"]')?.remove();
   }
-  render();
+  field.form.requestSubmit();
 });
-project.onchange = () => { selected = "latest"; reset(); };
-site.onchange = clearDrill;
-el("reset").onclick = reset;
-dark.onchange = render;
-window.onresize = render;
-const auto = el("auto") as HTMLSelectElement;
-const manual = el("refresh") as HTMLButtonElement;
-let timer: number | undefined;
-try {
-  const saved = localStorage.getItem("refreshSeconds");
-  if (saved && [...auto.options].some(option => option.value === saved)) auto.value = saved;
-} catch { /* Storage can be disabled. */ }
+// Let keyboard users finish reading data before a scheduled swap.
+view.addEventListener("htmx:before:request",event=>{
+  if(event.target instanceof Element && event.target.id==="results" &&
+     event.target.querySelector(":focus, form[data-provider] button:not([hidden])"))event.preventDefault();
+});
+let focusId="";
+view.addEventListener("htmx:before:swap",()=>{
+  const active=document.activeElement;
+  focusId="";
+  if(active && view.contains(active))focusId=active.closest("#extra") ? "filter-menu" : active.id;
+});
+new MutationObserver(records=>{
+  if(!records.some(r=>r.target===view||[...r.addedNodes].some(n=>n instanceof Element&&n.id==="results")))return;
+  draw();
+  if(focusId && document.activeElement===document.body){
+    (document.getElementById(focusId)??document.getElementById("query"))?.focus({preventScroll:true});
+  }
+  focusId="";
+}).observe(view,{childList:true,subtree:true});
+view.addEventListener("search",event=>{
+  if(event.target instanceof HTMLInputElement && !event.target.value)event.target.form?.requestSubmit();
+});
+window.addEventListener("noe-theme-change",draw);
 
-function schedule() {
-  clearTimeout(timer);
-  if (Number(auto.value) > 0) timer = window.setTimeout(refresh, Number(auto.value)*1000);
-}
-auto.onchange = () => {
-  try { localStorage.setItem("refreshSeconds",auto.value); } catch { /* Use the tab setting. */ }
-  schedule();
-};
-manual.onclick = refresh;
+draw();
 
-async function refresh() {
-  if (manual.disabled) return;
-  manual.disabled = true;
-  clearTimeout(timer);
-  try {
-    const response = await fetch("/api/reporting",{signal:AbortSignal.timeout(15000)});
-    if (response.status === 401) {
-      projects = {};
-      selectOptions(project,[]);
-      reset();
-      el("summary").textContent = "Sign in again.";
-      return;
+async function setupProviders(){
+  const panel=document.getElementById("providers");
+  if(!panel || panel.dataset.ready)return;
+  panel.dataset.ready="true";
+  const project=panel.dataset.project!;
+  const demo=location.pathname!=="/dashboard";
+  const url="/dashboard/descriptions?"+new URLSearchParams({project});
+  async function request(edit?:{provider:string;description:string}){
+    const response=await fetch(url,edit?{
+      method:"POST",headers:{"Content-Type":"application/json","X-Noe-Edit":"1"},body:JSON.stringify(edit)
+    }:{});
+    if(!response.ok)throw Error("Description request failed");
+    return new Map(Object.entries(await response.json() as Record<string,string>));
+  }
+  try{
+    const notes=demo?new Map<string,string>():await request();
+    for(const form of panel.querySelectorAll<HTMLFormElement>("form[data-provider]")){
+      const provider=form.dataset.provider!;
+      const key=JSON.stringify(["noe-demo",project,provider]);
+      const input=form.querySelector("input")!;
+      const save=form.querySelector("button")!;
+      const status=form.querySelector("output")!;
+      input.value=input.defaultValue=(demo?localStorage.getItem(key):notes.get(provider))??"";
+      input.disabled=false;
+      input.oninput=()=>{
+        save.hidden=input.value===input.defaultValue;
+        status.textContent="";
+      };
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        if(save.disabled||save.hidden)return;
+        save.disabled=true;
+        input.readOnly=true;
+        try{
+          if(demo)localStorage.setItem(key,input.value);
+          else await request({provider,description:input.value});
+          input.defaultValue=input.value;
+          save.hidden=true;
+          status.textContent="Saved";
+        }catch{status.textContent="Save failed"}
+        finally{save.disabled=false;input.readOnly=false}
+      };
     }
-    if (!response.ok) throw Error();
-    projects = await response.json();
-    selectOptions(project,Object.keys(projects));
-    render();
-    manual.title = "Refresh now · Last checked " + new Date().toLocaleTimeString();
-  } catch {
-    el("summary").textContent = "Could not refresh reports. Use the refresh button to retry.";
-  } finally {
-    manual.disabled = false;
-    schedule();
+  }catch{
+    panel.querySelector("p")!.textContent="Descriptions could not be loaded. Refresh to retry.";
   }
 }
-void refresh();

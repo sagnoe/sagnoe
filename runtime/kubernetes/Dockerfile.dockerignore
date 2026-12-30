@@ -10,3 +10,5 @@
 !dashboard/dist/**
 !dashboard/index.html
 !runtime/apply-schema.sh
+!dashboard/home.html
+!docs/**

@@ -1,7 +1,9 @@
 mod dashboard;
 mod http;
+mod public;
 mod report;
 mod storage;
+mod view;
 
 use std::{env, net::SocketAddr, num::NonZeroU32};
 

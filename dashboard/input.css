@@ -1,3 +1,77 @@
 @import "tailwindcss" source(none);
+@import "./controls.css";
 @source "./index.html";
+@source "./home.html";
 @source "./app.ts";
+@source "../src/view.rs";
+@source "../docs/theme.js";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-masthead: var(--masthead);
+  --shadow-card: var(--card-shadow);
+}
+
+@layer base {
+  :root {
+    --canvas: #e4e9ed;
+    --masthead: #ebeff2;
+    --panel: #f2f5f7;
+    --card-shadow: inset 0 1px #ffffff90, 0 2px 4px #20364e09;
+    --color-slate-200: #cdd6df;
+    --color-violet-700: #454ca4;
+    --control: #f4f7fa;
+    --edge: #b7c3ce;
+  }
+  :root.dark {
+    --canvas: #10141c;
+    --masthead: #161c26;
+    --panel: #1a212d;
+    --card-shadow: inset 0 1px #ffffff06, 0 3px 8px #0002;
+    --control: #242d3c;
+    --edge: #3e4a5e;
+    --color-slate-400: #abb9cc;
+    --color-violet-300: #b6baff;
+  }
+  html { @apply scroll-pt-36; }
+  :where(a, button, summary, select):focus-visible {
+    @apply rounded-sm outline-2 outline-offset-2 outline-violet-700 dark:outline-violet-300;
+  }
+  a { @apply underline-offset-4 hover:underline; }
+  a[aria-expanded] { @apply hover:no-underline; }
+  h2 { @apply tracking-tight; }
+}
+
+#filters > :is(label, select), #filter-menu, #refresh, #extra select {
+  @apply border-(--edge) bg-(--control);
+}
+#filters > label {
+  @apply bg-panel shadow-[inset_0_1px_3px_#14243a10] dark:bg-[#161c26] dark:shadow-[inset_0_1px_3px_#0003];
+}
+#extra { @apply bg-panel text-inherit; }
+#filters + div a[aria-label] {
+  @apply bg-[#e1e6fa] text-[#333b78] ring-[#b5c0df] hover:no-underline dark:bg-[#29314c] dark:text-indigo-100 dark:ring-[#515e8a];
+}
+#refresh button { background-image: none; }
+#refresh select { background-image: url("/icons/chevron"); }
+#charts > p { @apply mt-4; }
+#filters select:not(:focus) {
+  @apply raised;
+}
+
+@source "../src/view/insights.rs";
+@plugin "@tailwindcss/forms" {
+  strategy: "class";
+}
+
+/* Use a local icon under the dashboard's self-only image policy. */
+.form-select {
+  background-image: url("/icons/chevron"),linear-gradient(to bottom,#ffffff0d,#11182709);
+  background-size: 1.5em 1.5em,100% 100%;
+  background-position: right .5rem center,center;
+  @apply focus:border-violet-700 focus:ring-violet-700 dark:focus:border-violet-300 dark:focus:ring-violet-300;
+}
+
+noe-theme button { @apply border-(--edge) bg-(--control); }

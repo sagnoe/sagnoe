@@ -37,7 +37,7 @@
             version = "0.1.0";
             src = pkgs.lib.fileset.toSource {
               root = ./.;
-              fileset = pkgs.lib.fileset.unions [ ./Cargo.lock ./Cargo.toml ./src ./tests ./tables ./dashboard/dist ./dashboard/index.html ];
+              fileset = pkgs.lib.fileset.unions [ ./Cargo.lock ./Cargo.toml ./src ./tests ./tables ./dashboard/dist ./dashboard/index.html ./dashboard/home.html ./docs ];
             };
             cargoLock.lockFile = ./Cargo.lock;
             nativeBuildInputs = [ pkgs.cmake pkgs.perl ];

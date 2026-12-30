@@ -32,7 +32,8 @@ ENV DUCKDB_LIB_DIR=/deps DUCKDB_INCLUDE_DIR=/deps
 COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
 COPY dashboard/dist/ dashboard/dist/
-COPY dashboard/index.html dashboard/
+COPY dashboard/index.html dashboard/home.html dashboard/
+COPY docs/ docs/
 RUN cargo build --locked --release --bin halt9000 && strip -o /deps/halt9000 target/release/halt9000 \
     && rm -rf target "$CARGO_HOME/registry"
 

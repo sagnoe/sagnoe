@@ -1,93 +1,20 @@
 <!doctype html>
-<html lang="en" class="bg-[#f7f8fa] text-slate-950 dark:bg-[#101115] dark:text-white [color-scheme:light_dark]">
+<html lang="en" class="bg-canvas text-[#192537] dark:text-[#ebeff7] [color-scheme:light] dark:[color-scheme:dark] antialiased">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/owl.svg">
+  <meta name="referrer" content="no-referrer">
+  <meta name="htmx-config" content='{"history":"reload"}'>
   <title>Reporting · Nö!</title>
-  <script defer src="/echarts.js"></script>
-  <script type="module" src="/app.js"></script>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/docs/owl.svg">
+  <script src="/docs/theme.js"></script>
+  <link rel="stylesheet" href="/demo.css">
+  <script defer src="/htmx.js"></script>
+  <script defer src="/charts.js"></script>
+  <script type="module" src="/demo.js"></script>
 </head>
-<body class="min-w-[740px] antialiased">
-  <header class="border-b border-black/8 bg-white dark:border-white/10 dark:bg-[#15161b]">
-    <div class="mx-auto flex h-16 max-w-[1520px] items-center gap-4 px-[3%] lg:px-[5%]">
-      <nav aria-label="Reporting path" class="flex min-w-0 items-center gap-2 text-sm font-medium">
-        <button id="reset" title="Project overview" class="mr-2 shrink-0 cursor-pointer"><img src="/owl.svg" width="46" height="41" alt="Nö!"></button>
-        <select aria-label="Project" id="project" class="field-sizing-content max-w-36 cursor-pointer rounded-md bg-transparent p-1 font-semibold hover:bg-slate-400/10" hidden></select>
-        <button id="projectHome" class="max-w-36 cursor-pointer truncate rounded-md px-1 py-1 font-semibold hover:bg-slate-400/10">Nö!</button>
-        <span aria-hidden="true" class="text-lg font-light text-slate-400">/</span>
-        <select aria-label="Site" id="site" disabled class="field-sizing-content min-w-20 max-w-56 cursor-pointer truncate rounded-md bg-transparent p-1 hover:bg-slate-400/10"><option>All sites</option></select>
-        <span id="trail" class="flex min-w-0 items-center gap-2"></span>
-      </nav>
-      <div id="refreshControls" class="ml-auto flex shrink-0 items-center rounded-lg border border-black/10 text-sm dark:border-white/10">
-        <button id="refresh" title="Refresh now" aria-label="Refresh now" class="cursor-pointer rounded-l-lg p-2.5 hover:bg-slate-400/10 disabled:cursor-wait disabled:opacity-50">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>
-          </svg>
-        </button>
-        <select id="auto" aria-label="Auto refresh" title="Auto refresh" class="field-sizing-content cursor-pointer border-l border-black/10 bg-transparent px-2 py-1 dark:border-white/10">
-          <option value="0">Off</option>
-          <option value="5">5 sec</option>
-          <option value="60" selected>1 min</option>
-          <option value="300">5 min</option>
-          <option value="900">15 min</option>
-        </select>
-      </div>
-    </div>
-  </header>
-  <main class="mx-auto max-w-[1520px] px-[3%] lg:px-[5%] pt-4 pb-6">
-    <h1 class="sr-only">Reporting</h1>
-    <p id="summary" class="text-sm text-slate-500" role="status">Loading reports…</p>
-      <div id="period" role="group" aria-label="Dashboard time range" class="mb-3 flex items-center gap-4 text-sm">
-        <span id="interval" class="font-semibold tabular-nums"></span>
-        <span id="total" class="text-slate-500 tabular-nums dark:text-slate-400"></span>
-        <button id="latest" class="ml-auto shrink-0 cursor-pointer rounded-md px-3 py-1 aria-pressed:bg-violet-500/15">Latest hour</button>
-        <button id="day" class="cursor-pointer rounded-md px-3 py-1 aria-pressed:bg-violet-500/15">Last 24 hours</button>
-      </div>
-
-    <section id="history" aria-label="Report timeline" class="mb-4 rounded-2xl border border-black/8 bg-white px-6 py-4 shadow-sm shadow-slate-950/3 dark:border-white/10 dark:bg-[#191a20]">
-        <h2 class="sr-only">Report timeline</h2>
-        <div id="hours" class="mt-2 flex gap-1"></div>
-      </section>
-    <div class="mb-4 grid grid-cols-2 gap-4">
-      <section class="min-w-0 rounded-2xl border border-black/8 bg-white px-6 py-4 shadow-sm shadow-slate-950/3 dark:border-white/10 dark:bg-[#191a20]">
-        <h2 class="text-sm font-semibold">Source origins</h2>
-        <p class="mt-1 text-[13px] text-slate-500 dark:text-slate-400">Where the page requested files. Inline code is part of the page.</p>
-        <div class="mt-1 flex h-[86px] items-center gap-5">
-          <div id="origins" class="size-[86px] shrink-0"></div>
-          <div id="originsKey" class="min-w-0 flex-1 space-y-1"></div>
-        </div>
-      </section>
-      <section class="min-w-0 rounded-2xl border border-black/8 bg-white px-6 py-4 shadow-sm shadow-slate-950/3 dark:border-white/10 dark:bg-[#191a20]">
-        <h2 class="text-sm font-semibold">Resource types</h2>
-        <p class="mt-1 text-[13px] text-slate-500 dark:text-slate-400">What the page tried to load, such as scripts or images.</p>
-        <div class="mt-1 flex h-[86px] items-center gap-5">
-          <div id="types" class="size-[86px] shrink-0"></div>
-          <div id="typesKey" class="min-w-0 flex-1 space-y-1"></div>
-        </div>
-      </section>
-    </div>
-    <section class="rounded-2xl border border-black/8 bg-white px-6 py-4 shadow-sm shadow-slate-950/3 dark:border-white/10 dark:bg-[#191a20]">
-      <div class="grid grid-cols-3 text-sm [&>span:nth-child(2)]:text-center [&>span:last-child]:text-right font-semibold text-slate-500 dark:text-slate-400">
-        <span>Site visited</span><span>Resource type</span><span id="rightHeading">Source</span>
-      </div>
-      <p id="pathNote" hidden class="mt-2 text-right text-xs break-all text-slate-500 dark:text-slate-400"></p>
-      <div id="chart" class="my-2 h-[clamp(310px,38vh,600px)]" aria-label="Policy reports by site, resource type and source"></div>
-      <div class="flex flex-wrap items-center gap-4 border-t border-black/8 pt-3 text-[13px] text-slate-600 dark:border-white/10 dark:text-slate-300">
-        <span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-[#f3745f]"></i>Other origin</span>
-        <span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-[#24b59e]"></i>Same origin</span>
-        <span class="flex items-center gap-2"><i class="size-2.5 rounded-full bg-[#98a2b3]"></i>Inline or other</span>
-      </div>
-    </section>
-  </main>
-  <aside id="tip" role="tooltip" hidden class="pointer-events-none fixed z-50 min-w-48 max-w-80 rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-xl dark:border-white/15 dark:bg-[#252730] dark:text-slate-100">
-    <strong id="tipLabel" class="block text-[13px] font-medium break-all"></strong>
-    <div class="mt-1 flex items-baseline justify-between gap-5 tabular-nums">
-      <span id="tipCount" class="font-semibold"></span>
-      <span id="tipShare" class="text-xs text-slate-500 dark:text-slate-300"></span>
-    </div>
-    <div id="tipRows" class="mt-2 space-y-1 border-t border-slate-400/20 pt-2 empty:hidden"></div>
-  </aside>
+<body class="min-w-[760px] text-sm tabular-nums">
+  <a href="#results" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-violet-700 focus:px-4 focus:py-2 focus:text-white">Skip to results</a>
+  <div id="view"><!--view--></div>
 </body>
 </html>

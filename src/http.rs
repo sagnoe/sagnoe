@@ -90,6 +90,7 @@ pub fn router(database: Connection, requests_per_second: NonZeroU32) -> Router {
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(axum::middleware::map_response(allow_cross_origin))
         .with_state(collector)
+        .merge(crate::public::routes())
         .merge(dashboard)
 }
 

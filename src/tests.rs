@@ -85,13 +85,13 @@ fn keeps_only_allowed_fields_for_each_report_type() {
             json!({"type":"tcp.reset","blockedURL":"https://cdn.test","disposition":"report"}),
         ),
     ] {
-        let row = report::parse(item(kind), PROJECT_ORIGIN, false).unwrap();
+        let row = report::parse(item(kind), PROJECT_ORIGIN, false, false).unwrap();
         assert_eq!(row.kind, kind);
         assert_eq!(row.age, Some(0));
         assert_eq!(row.body.unwrap(), expected.to_string());
     }
     assert!(
-        report::parse(item("future-v2"), PROJECT_ORIGIN, false)
+        report::parse(item("future-v2"), PROJECT_ORIGIN, false, false)
             .unwrap()
             .body
             .is_none()
@@ -100,7 +100,7 @@ fn keeps_only_allowed_fields_for_each_report_type() {
 
 #[test]
 fn validates_envelope() {
-    let parse = |value| report::parse(value, PROJECT_ORIGIN, false);
+    let parse = |value| report::parse(value, PROJECT_ORIGIN, false, false);
     for kind in ["", "a b", "a/b", &"x".repeat(65)] {
         assert!(parse(item(kind)).is_none())
     }
@@ -120,7 +120,7 @@ fn validates_envelope() {
     }
     let mut envelope = item("crash");
     envelope["url"] = json!("http://shop.test");
-    assert!(report::parse(envelope, "http://shop.test", false).is_none());
+    assert!(report::parse(envelope, "http://shop.test", false, false).is_none());
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn strips_sensitive_resource_details_and_ignores_invalid_fields() {
             "statusCode": "private",
             "disposition": {"key": "secret"}
         });
-        let report = report::parse(envelope, PROJECT_ORIGIN, false).unwrap();
+        let report = report::parse(envelope, PROJECT_ORIGIN, false, false).unwrap();
         let expected_body = expected.map_or(json!({}), |url| json!({"blockedURL": url}));
         assert_eq!(report.body.unwrap(), expected_body.to_string(), "{raw}");
     }
@@ -475,7 +475,7 @@ fn resource_paths_are_opt_in_and_never_come_from_the_page_or_source_file() {
         }});
         let envelope = report::legacy_csp(legacy).unwrap();
         for enabled in [false, true] {
-            let report = report::parse(envelope.clone(), PROJECT_ORIGIN, enabled).unwrap();
+            let report = report::parse(envelope.clone(), PROJECT_ORIGIN, enabled, false).unwrap();
             let body = report.body.unwrap();
             assert!(!body.contains("private") && !body.contains("pass") && !body.contains("frag"));
             let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
@@ -552,4 +552,45 @@ fn incremental_search_tracks_appender_batches() {
     }
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn page_paths_and_rules_are_sanitized_for_both_report_formats() {
+    let policy =
+        "script-src 'self'; style-src 'nonce-private'; report-uri https://collector.test/secret";
+    let url = "https://user:pass@shop.test/checkout?secret#fragment";
+    let modern = json!({"url":url,"type":"csp-violation","body":{
+        "effectiveDirective":"script-src-elem","originalPolicy":policy,"pagePath":"/forged","rule":"ignored"
+    }});
+    let legacy = report::legacy_csp(json!({"csp-report":{
+        "document-uri":url,"effective-directive":"script-src-elem",
+        "original-policy":policy.replace("private","other")
+    }}))
+    .unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for envelope in [modern, legacy] {
+        for enabled in [false, true] {
+            let raw = report::parse(envelope.clone(), "https://shop.test", false, enabled)
+                .unwrap()
+                .body
+                .unwrap();
+            for forbidden in [
+                "pass",
+                "secret",
+                "fragment",
+                "private",
+                "nonce",
+                "forged",
+                "ignored",
+                "collector.test",
+            ] {
+                assert!(!raw.contains(forbidden));
+            }
+            let body: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(body["pagePath"].as_str(), enabled.then_some("/checkout"));
+            assert_eq!(body["rule"], "script-src 'self'");
+            ids.insert(body["policyId"].as_str().unwrap().to_string());
+        }
+    }
+    assert_eq!(ids.len(), 1);
 }
